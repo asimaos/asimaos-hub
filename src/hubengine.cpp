@@ -18,6 +18,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QRegularExpression>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QUrlQuery>
 
@@ -72,11 +73,9 @@ HubEngine::HubEngine(bool demo, QObject *parent)
     m_installed = runningVersion();
     const QString feed = qEnvironmentVariableIsSet("ASIMAOS_HUB_FEED") ? qEnvironmentVariable("ASIMAOS_HUB_FEED")
                                                                       : QStringLiteral(ASIMAOS_HUB_FEED);
-    m_feedUrl = QUrl(feed);
-    if (!m_feedUrl.isValid() || m_feedUrl.scheme() != QLatin1String("https"))
-        m_feedUrl = QUrl();
+    m_builtinFeed = feed.startsWith(QLatin1String("https://")) ? feed : QString();
     m_net = new QNetworkAccessManager(this);
-    m_feedState = m_feedUrl.isEmpty() ? QStringLiteral("unset") : QString();
+    m_feedState = enabledFeeds().isEmpty() ? QStringLiteral("unset") : QString();
     refresh();
 }
 
@@ -93,36 +92,158 @@ int HubEngine::compareVersions(const QString &a, const QString &b)
 
 void HubEngine::refresh()
 {
-    if (m_demo || m_feedUrl.isEmpty())
+    if (m_demo || enabledFeeds().isEmpty())
         return;
     m_feedState = QStringLiteral("loading");
     emit feedChanged();
-    // The feed, then its signature (feed.json.sig next to it); nothing is used until both are here
-    // and the signature verifies with the feed key built into Asima Hub.
-    QNetworkRequest req(m_feedUrl);
+    tryFeed(0, QString());
+}
+
+// The feed from one source, then its signature (feed.json.sig next to it); nothing is used until
+// both are here and the signature verifies with the feed key built into Asima Hub. A source that
+// fails hands over to the next one.
+void HubEngine::tryFeed(int index, const QString &lastError)
+{
+    const QStringList feeds = enabledFeeds();
+    if (index >= feeds.size())
+        return failFeed(lastError.isEmpty() ? tr("The release server could not be reached. Check the internet connection.") : lastError);
+    const QUrl url(feeds.at(index));
+    QNetworkRequest req(url);
     req.setTransferTimeout(30000);
     QNetworkReply *reply = m_net->get(req);
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, url, index] {
         reply->deleteLater();
-        if (reply->error() != QNetworkReply::NoError) {
-            failFeed(tr("The release server could not be reached. Check the internet connection."));
-            return;
-        }
+        if (reply->error() != QNetworkReply::NoError)
+            return tryFeed(index + 1, tr("The release server could not be reached. Check the internet connection."));
         const QByteArray data = reply->readAll();
-        QUrl sigUrl = m_feedUrl;
-        sigUrl.setPath(m_feedUrl.path() + QStringLiteral(".sig"));
+        QUrl sigUrl = url;
+        sigUrl.setPath(url.path() + QStringLiteral(".sig"));
         QNetworkRequest sigReq(sigUrl);
         sigReq.setTransferTimeout(30000);
         QNetworkReply *sigReply = m_net->get(sigReq);
-        connect(sigReply, &QNetworkReply::finished, this, [this, sigReply, data] {
+        connect(sigReply, &QNetworkReply::finished, this, [this, sigReply, data, url, index] {
             sigReply->deleteLater();
             QString error;
             if (sigReply->error() != QNetworkReply::NoError)
-                failFeed(tr("The release server's news aren't signed, so Asima Hub doesn't show them."));
-            else if (!loadFeed(data, sigReply->readAll(), FeedCheck::feedKey(), &error))
-                failFeed(error);
+                return tryFeed(index + 1, tr("The release server's news aren't signed, so Asima Hub doesn't show them."));
+            if (!loadFeed(data, sigReply->readAll(), FeedCheck::feedKey(), &error))
+                return tryFeed(index + 1, error);
+            m_feedUrl = url;
         });
     });
+}
+
+// ───────────────────────────────────────────────────────────────────────── sources (Stable 1.12)
+
+QStringList HubEngine::enabledFeeds() const
+{
+    QSettings settings;
+    QStringList out;
+    if (!m_builtinFeed.isEmpty())
+        out << m_builtinFeed;   // this version's: only an update of the Hub changes it
+    const QStringList off = settings.value(QStringLiteral("Sources/feedsOff")).toStringList();
+    for (const QString &f : settings.value(QStringLiteral("Sources/feeds")).toStringList())
+        if (!off.contains(f) && !out.contains(f))
+            out << f;
+    return out;
+}
+
+QVariantList HubEngine::feedSources() const
+{
+    QSettings settings;
+    QVariantList out;
+    if (!m_builtinFeed.isEmpty())
+        out << QVariantMap{{"url", m_builtinFeed}, {"builtin", true}, {"enabled", true}};
+    const QStringList off = settings.value(QStringLiteral("Sources/feedsOff")).toStringList();
+    for (const QString &f : settings.value(QStringLiteral("Sources/feeds")).toStringList())
+        out << QVariantMap{{"url", f}, {"builtin", false}, {"enabled", !off.contains(f)}};
+    return out;
+}
+
+QVariantList HubEngine::downloadSources() const
+{
+    QVariantList out;
+    for (const QString &m : QSettings().value(QStringLiteral("Sources/mirrors")).toStringList())
+        out << QVariantMap{{"url", m}};
+    return out;
+}
+
+namespace {
+bool safeAddress(const QString &url)
+{
+    const QUrl u(url);
+    return u.isValid() && u.scheme() == QLatin1String("https") && !u.host().isEmpty();
+}
+} // namespace
+
+void HubEngine::addFeedSource(const QString &url)
+{
+    const QString clean = url.trimmed();
+    if (!safeAddress(clean))
+        return emit toast(tr("A source needs an https:// address."), QStringLiteral("warn"));
+    QSettings settings;
+    QStringList feeds = settings.value(QStringLiteral("Sources/feeds")).toStringList();
+    if (!feeds.contains(clean) && clean != m_builtinFeed)
+        feeds << clean;
+    settings.setValue(QStringLiteral("Sources/feeds"), feeds);
+    emit sourcesChanged();
+    refresh();
+}
+
+void HubEngine::removeFeedSource(const QString &url)
+{
+    QSettings settings;
+    QStringList feeds = settings.value(QStringLiteral("Sources/feeds")).toStringList();
+    feeds.removeAll(url);
+    settings.setValue(QStringLiteral("Sources/feeds"), feeds);
+    emit sourcesChanged();
+}
+
+void HubEngine::setFeedSourceEnabled(const QString &url, bool on)
+{
+    if (url == m_builtinFeed)
+        return;   // this version's source stays
+    QSettings settings;
+    QStringList off = settings.value(QStringLiteral("Sources/feedsOff")).toStringList();
+    off.removeAll(url);
+    if (!on)
+        off << url;
+    settings.setValue(QStringLiteral("Sources/feedsOff"), off);
+    emit sourcesChanged();
+    refresh();
+}
+
+void HubEngine::addDownloadSource(const QString &url)
+{
+    QString clean = url.trimmed();
+    while (clean.endsWith(QLatin1Char('/')))
+        clean.chop(1);
+    if (!safeAddress(clean))
+        return emit toast(tr("A source needs an https:// address."), QStringLiteral("warn"));
+    QSettings settings;
+    QStringList mirrors = settings.value(QStringLiteral("Sources/mirrors")).toStringList();
+    if (!mirrors.contains(clean))
+        mirrors << clean;
+    settings.setValue(QStringLiteral("Sources/mirrors"), mirrors);
+    emit sourcesChanged();
+}
+
+void HubEngine::removeDownloadSource(const QString &url)
+{
+    QSettings settings;
+    QStringList mirrors = settings.value(QStringLiteral("Sources/mirrors")).toStringList();
+    mirrors.removeAll(url);
+    settings.setValue(QStringLiteral("Sources/mirrors"), mirrors);
+    emit sourcesChanged();
+}
+
+void HubEngine::openApp(const QString &id)
+{
+    static const QRegularExpression valid(QStringLiteral("^[A-Za-z0-9_.-]+$"));
+    if (!valid.match(id).hasMatch())
+        return;
+    if (m_demo || !QDesktopServices::openUrl(QUrl(QStringLiteral("appstream://") + id)))
+        QDesktopServices::openUrl(QUrl(QStringLiteral("https://flathub.org/apps/") + id));
 }
 
 bool HubEngine::loadFeed(const QByteArray &data, const QByteArray &signature, const QByteArray &key, QString *error)
@@ -237,8 +358,8 @@ void HubEngine::applyFeed(const QJsonObject &feed)
                                   {"text", n.value("text").toString()},
                                   {"link", link.isValid() && link.scheme() == QLatin1String("https") ? link.toString() : QString()}});
     }
-    // For the next steps: the app groups (installed by Asima Manager's service) and the Hub's own
-    // newest version (Windows and the AppImage update themselves from it).
+    // The app groups (Apps page: links into the software store) and the Hub's own newest version
+    // (Windows and the AppImage update themselves from it).
     m_groups = feed.value("groups").toArray().toVariantList();
     m_hubRelease = feed.value("hub").toObject().toVariantMap();
     static const QRegularExpression mailRx(QStringLiteral("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"));
@@ -298,6 +419,15 @@ void HubEngine::startDownload(const QString &kind)
         return;
     }
     m_activeKind = kind;
+    // The person's mirrors, with the same file name, after the feed's own address.
+    m_downloadTries.clear();
+    for (const QVariant &m : downloadSources())
+        m_downloadTries << m.toMap().value("url").toString() + QLatin1Char('/') + url.fileName();
+    fetchDownload(kind, url);
+}
+
+void HubEngine::fetchDownload(const QString &kind, const QUrl &url)
+{
     const QString target = targetPath(kind, m_latest.value("version").toString());
     m_part.setFileName(target + QStringLiteral(".part"));
     m_hash.reset();
@@ -340,6 +470,11 @@ void HubEngine::startDownload(const QString &kind)
         m_part.close();
         if (cancelled) {
             setDownload(kind, {{"active", false}});
+            return;
+        }
+        if (failed && !m_downloadTries.isEmpty()) {
+            // The next mirror continues from what arrived so far (the checksum covers it all).
+            fetchDownload(kind, QUrl(m_downloadTries.takeFirst()));
             return;
         }
         if (failed) {
@@ -471,6 +606,14 @@ void HubEngine::loadDemo()
         { "date": "2026-11-25", "title": "Asima Hub on Windows",
           "text": "Soon you can check your PC, download Asima OS and write the USB stick from Windows too." }
       ],
+      "groups": [
+        { "id": "gaming", "title": "Gaming", "summary": "Steam, other game stores and the tools around them",
+          "apps": [ { "kind": "flatpak", "id": "com.valvesoftware.Steam", "name": "Steam" },
+                    { "kind": "flatpak", "id": "com.heroicgameslauncher.hgl", "name": "Heroic Games Launcher" },
+                    { "kind": "flatpak", "id": "net.lutris.Lutris", "name": "Lutris" } ] },
+        { "id": "office", "title": "Office", "summary": "Documents, spreadsheets, mail and notes",
+          "apps": [ { "kind": "flatpak", "id": "org.libreoffice.LibreOffice", "name": "LibreOffice" },
+                    { "kind": "flatpak", "id": "org.mozilla.Thunderbird", "name": "Thunderbird" } ] } ],
       "links": { "guides": "https://example.invalid/guides", "wiki": "https://example.invalid/wiki",
                  "website": "https://example.invalid/" },
       "reports": { "email": "reports@example.invalid" }

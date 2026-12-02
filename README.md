@@ -51,12 +51,21 @@ SHA-256, then reads the stick back and compares again; only then does it call th
 `asimaos-hub --write-test ISO --sha256 HEX` writes to the file named by `ASIMAOS_HUB_TEST_TARGET`
 instead (the tests; without it nothing is written).
 
+**Apps and sources** (Stable 1.12). The Apps page shows the feed's app groups (Gaming, Office…)
+as links: each app opens in the computer's own software store (`appstream://`, Asima App Center or
+Discover on Asima OS), else its Flathub page; the Hub installs nothing itself. The Sources page lists
+where the Hub goes online, because services move over the years: the feed address this version
+ships (only an update of the Hub changes it), then sources the person adds, tried in turn, and
+download mirrors of the person's (the same file name in another folder) used when a file's own
+address doesn't answer. Signed data stays safe from
+any source: the feed is checked against the feed key, the downloads against the feed's SHA-256.
+
 **The feed** (format 2, built) is one JSON file on the Asima OS website,
 `https://asimaos.pages.dev/feed/feed.json`, with a detached Ed25519 signature,
 `feed.json.sig`, made with the **feed key**. The Hub carries the feed key's public half
 (`src/feedcheck.h`, with its fingerprint) and refuses a feed whose signature doesn't verify, as a
 whole; the release key stays for the OS. The website's `scripts/make-feed` builds the feed from the
-website's news posts and its `feed/` folder (the published versions, the app groups Asima App Center offers on Asima OS, the links) and
+website's news posts and its `feed/` folder (the published versions, the app groups the Hub's Apps page shows as links into the software store, the links) and
 signs it. The update file and the ISO are checked against
 the feed's SHA-256, and Asima Updater checks an update's release signature again.
 

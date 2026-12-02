@@ -18,9 +18,11 @@ class QNetworkReply;
 // image. Everything online lives here, so the system apps never go on the internet (asimaos
 // docs/decisions.md, D2, D27 and D39).
 //
-// It reads one JSON feed (address: ASIMAOS_HUB_FEED at build time, or the ASIMAOS_HUB_FEED
-// environment variable) and its detached signature, feed.json.sig, made with the feed key
-// (feedcheck.h). A feed whose signature doesn't verify is refused as a whole:
+// It reads one JSON feed and its detached signature, feed.json.sig, made with the feed key
+// (feedcheck.h). Where from (Stable 1.12): the address this version ships (ASIMAOS_HUB_FEED at
+// build time, or the ASIMAOS_HUB_FEED environment variable), then the sources the person added,
+// tried in turn; the shipped one changes only with an update of the Hub. A feed whose signature
+// doesn't verify is refused as a whole, whichever source sent it:
 //
 //   { "format": 2,
 //     "releases": [ { "version": "2026.12.01.1", "channel": "beta", "date": "2026-12-01", "notes": ["…"],
@@ -33,7 +35,9 @@ class QNetworkReply;
 //     "reports": { "email": "…" } }
 //
 // Downloads land in the Downloads folder, are checked against the feed's SHA-256 and handed to
-// Asima Updater, which checks the release signature again before installing anything.
+// Asima Updater, which checks the release signature again before installing anything. When the
+// feed's address fails, the download mirrors the person added are tried with the same file name.
+// The app groups (Apps page) are links: each app opens in the computer's software store.
 // Demo mode: a sample feed (design work, screenshots).
 class HubEngine : public QObject
 {
@@ -63,6 +67,13 @@ class HubEngine : public QObject
     Q_PROPERTY(bool canSendReports READ canSendReports NOTIFY feedChanged)
     // { text, state ("" | mail | error), message }
     Q_PROPERTY(QVariantMap report READ report NOTIFY reportChanged)
+    // The feed's app groups (D39): [{ id, title, summary, apps: [{ kind, id, name }] }].
+    Q_PROPERTY(QVariantList groups READ groups NOTIFY feedChanged)
+    // Where the Hub goes online (Stable 1.12): the feed's sources [{ url, builtin, enabled }]
+    // (the built-in one fixed, the person's own can be switched off or removed), tried in turn,
+    // and the person's download mirrors [{ url }]. Signed data stays safe from any of them.
+    Q_PROPERTY(QVariantList feedSources READ feedSources NOTIFY sourcesChanged)
+    Q_PROPERTY(QVariantList downloadSources READ downloadSources NOTIFY sourcesChanged)
 
 public:
     // The one instance main() makes; QML gets it as the Backend singleton (known at build time,
@@ -78,7 +89,7 @@ public:
 
     bool demo() const { return m_demo; }
     QString installed() const { return m_installed; }
-    bool configured() const { return !m_feedUrl.isEmpty(); }
+    bool configured() const { return !enabledFeeds().isEmpty(); }
     QString feedState() const { return m_feedState; }
     QString feedError() const { return m_feedError; }
     QVariantMap latest() const { return m_latest; }
@@ -91,8 +102,8 @@ public:
     QString pcSummary() const;
     bool canSendReports() const { return !m_reportEmail.isEmpty(); }
     QVariantMap report() const { return m_report; }
-    // Read from the feed for the steps that come next (app groups, the Hub's own updates).
     QVariantList groups() const { return m_groups; }
+    // The Hub's own newest version (Windows and the AppImage update themselves from it).
     QVariantMap hubRelease() const { return m_hubRelease; }
 
     Q_INVOKABLE void refresh();
@@ -106,6 +117,17 @@ public:
     Q_INVOKABLE void loadReport(const QUrl &file);    // a report saved by Asima Maintenance
     Q_INVOKABLE void setReportText(const QString &text);
     Q_INVOKABLE void sendReport();                    // saves it and opens the mail app
+    QVariantList feedSources() const;
+    QVariantList downloadSources() const;
+    // The person's own sources (https only): added, switched off, removed. The built-in feed
+    // address changes only with an update of the Hub.
+    Q_INVOKABLE void addFeedSource(const QString &url);
+    Q_INVOKABLE void removeFeedSource(const QString &url);
+    Q_INVOKABLE void setFeedSourceEnabled(const QString &url, bool on);
+    Q_INVOKABLE void addDownloadSource(const QString &url);
+    Q_INVOKABLE void removeDownloadSource(const QString &url);
+    // An app of a group, in the computer's software store (appstream://), else its Flathub page.
+    Q_INVOKABLE void openApp(const QString &id);
 
     // Checks a feed against its signature with `key` and, when it verifies, takes it as the
     // current feed. The release server's feed and --check-feed (tests) both come through here.
@@ -126,6 +148,7 @@ signals:
     void feedChanged();
     void downloadChanged();
     void reportChanged();
+    void sourcesChanged();
     void toast(const QString &message, const QString &tone);
 
 private:
@@ -133,13 +156,18 @@ private:
     void failFeed(const QString &message);
     void loadDemo();
     void startDownload(const QString &kind);          // "update" or "iso"
+    void fetchDownload(const QString &kind, const QUrl &url);
+    QStringList enabledFeeds() const;
+    void tryFeed(int index, const QString &lastError);
     QVariantMap &stateOf(const QString &kind);
     void setDownload(const QString &kind, const QVariantMap &changes);
     QString targetPath(const QString &kind, const QString &version) const;
 
     bool m_demo;
     QString m_installed, m_feedState, m_feedError, m_reportEmail, m_activeKind;
-    QUrl m_feedUrl;
+    QString m_builtinFeed;
+    QUrl m_feedUrl;                     // the source the shown feed came from
+    QStringList m_downloadTries;        // mirrors left for the download in progress
     QVariantMap m_latest, m_download, m_isoDownload, m_report, m_hubRelease;
     QVariantList m_releases, m_news, m_links, m_groups, m_pcCheck;
     QNetworkAccessManager *m_net = nullptr;

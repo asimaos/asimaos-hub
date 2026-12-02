@@ -24,8 +24,10 @@ B.ApplicationWindow {
           badge: Backend.latest.newer && !Backend.download.done ? qsTr("New") : "", badgeTone: "accent" }] : []).concat([
         { key: "get", label: qsTr("Get Asima OS"), icon: "drive-removable-media-usb" },
         { key: "news", label: qsTr("What's new"), icon: "view-calendar" },
+        { key: "apps", label: qsTr("Apps"), icon: "applications-all-symbolic" },
         { key: "help", label: qsTr("Guides & wiki"), icon: "help-contents" },
-        { key: "report", label: qsTr("Problem report"), icon: "tools-report-bug" }
+        { key: "report", label: qsTr("Problem report"), icon: "tools-report-bug" },
+        { key: "sources", label: qsTr("Sources"), icon: "network-server" }
     ])
 
     function notify(message, tone) { toast.show(message, tone) }
@@ -92,6 +94,7 @@ B.ApplicationWindow {
                 id: pageLoader
                 anchors.fill: parent
                 sourceComponent: win.page === "news" ? newsPage : win.page === "about" ? aboutPage : win.page === "help" ? helpPage
+                               : win.page === "apps" ? appsPage : win.page === "sources" ? sourcesPage
                                : win.page === "report" ? reportPage : win.page === "get" ? getPage : updatesPage
                 onLoaded: enter.restart()
             }
@@ -105,6 +108,8 @@ B.ApplicationWindow {
 
     Component { id: updatesPage; UpdatesPage {} }
     Component { id: newsPage; NewsPage {} }
+    Component { id: appsPage; AppsPage {} }
+    Component { id: sourcesPage; SourcesPage {} }
     Component { id: helpPage; HelpPage {} }
     Component { id: reportPage; ReportPage {} }
     Component { id: getPage; GetPage {} }
