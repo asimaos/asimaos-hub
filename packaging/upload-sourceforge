@@ -39,7 +39,7 @@ for f in "${BUILDS[@]}"; do [[ -f ${f} ]] && files+=("${f}"); done
 ROOT="${USER_NAME}@frs.sourceforge.net:/home/frs/project/${PROJECT}/"
 say "Asima Hub ${version} → ${ROOT}${FOLDER}/${version}/"
 for f in "${files[@]}"; do
-    printf '  %-28s %6s MB  built %s\n' "$(basename "${f}")" "$(( $(stat -c %s "${f}") / 1048576 ))" \
+    printf '  %-28s %8s  built %s\n' "$(basename "${f}")" "$(numfmt --to=iec --suffix=B "$(stat -c %s "${f}")")" \
         "$(date -r "${f}" '+%Y-%m-%d %H:%M')"
 done
 say "download links once it is up:"
