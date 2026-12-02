@@ -50,7 +50,8 @@
       <description>
         <p>Stable versions by default, test versions when you switch them on; each download tries
         its mirrors; your own sources for the news and the downloads; app groups ticked and
-        installed by Asima App Center; "Reinvent Asima OS UI", a new look for the desktop with Undo.</p>
+        installed by Asima App Center; "Reinvent Asima OS UI", a new look for the desktop with Undo;
+        an AppImage for Linux systems without Flatpak.</p>
       </description>
     </release>
     <release version="0.3.0" date="2026-11-25">

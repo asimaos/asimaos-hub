@@ -15,7 +15,8 @@ Asima OS apps. Website: [asimaos.pages.dev](https://asimaos.pages.dev/) · the O
 | Runs on | As | Updates itself | Status |
 | --- | --- | --- | --- |
 | Asima OS and other Linux | Flatpak: Flathub first, an Asima Flatpak repository as the fallback | Through Flatpak; the trial bundle doesn't, so it is downloaded again | Built: a trial bundle on GitHub Releases; Flathub later |
-| Other Linux | AppImage; Snap | From the feed; through the Snap Store | Later |
+| Other Linux | AppImage (Linux from 2022 on: glibc 2.35 or newer), with Qt, OpenSSL and the Breeze icons inside | No: downloaded again when the news says a new one is out | Built: on GitHub Releases and SourceForge |
+| Other Linux | Snap | Through the Snap Store | Later |
 | Windows | `.exe` | From the feed | Later |
 
 The Hub's own files are attached to this repository's GitHub Releases; `releases/latest/download/<file>`
@@ -124,18 +125,21 @@ The feed key's public half is in `src/feedcheck.h`; a fork with its own feed put
 
 ## Releasing
 
-Until Asima Hub is on Flathub, its Flatpak is a bundle attached to a GitHub Release here; "Get Asima
-Hub" in Asima Manager and Asima Maintenance downloads the newest one.
+Until Asima Hub is on Flathub, its Flatpak is a bundle attached to a GitHub Release here, next to
+the AppImage; "Get Asima Hub" in Asima Manager and Asima Maintenance downloads the newest Flatpak.
 
 1. Raise `VERSION` in `CMakeLists.txt` and add a `<release>` to `io.github.asimaos.Hub.metainfo.xml`.
 2. `packaging/flatpak.sh` builds `build/flatpak/AsimaHub-x86_64.flatpak` (flatpak-builder, or
    Flathub's `org.flatpak.Builder` when the host has none; the KDE runtime comes from Flathub).
-3. Make a release with the tag `v<version>` and the bundle attached, as a normal release (not a
-   pre-release), so that `releases/latest/download/AsimaHub-x86_64.flatpak` points at it.
-4. `packaging/upload-sourceforge --upload` puts the same bundle, with a `SHA256SUMS` file, on
+   `packaging/appimage.sh` builds `build/appimage/AsimaHub-x86_64.AppImage` in a Podman container
+   (`packaging/appimage.Containerfile`: Ubuntu 22.04, the Qt Company's Qt, pinned AppImage tools).
+3. Make a release with the tag `v<version>` and both files attached, as a normal release (not a
+   pre-release), so that `releases/latest/download/AsimaHub-x86_64.flatpak` and
+   `…/AsimaHub-x86_64.AppImage` point at them.
+4. `packaging/upload-sourceforge --upload` puts the same files, with a `SHA256SUMS` file, on
    SourceForge too, in Files → `applications/Asima OS Hub/<version>/` (without `--upload` it only
    lists what would go up; SSH asks for the SourceForge account's password).
-5. The bundle doesn't update itself: say in the news that a new version is out.
+5. Neither updates itself: say in the news that a new version is out.
 
 ## Credits
 

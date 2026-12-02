@@ -2,9 +2,9 @@
 # Puts Asima Hub's builds on SourceForge, next to Asima OS's releases (project asima-os,
 # https://sourceforge.net/projects/asima-os/): Files → applications/Asima OS Hub/VERSION/, with a
 # SHA256SUMS file. VERSION comes from CMakeLists.txt; the builds are the ones packaging/flatpak.sh
-# made. With rsync over SSH as the project's SourceForge account (SF_USER to use another): SSH asks
-# for its password, or uses a key added in SourceForge → Account → SSH settings. Nothing secret is
-# on the command line or in this repository.
+# and packaging/appimage.sh made. With rsync over SSH as the project's SourceForge account
+# (SF_USER to use another): SSH asks for its password, or uses a key added in SourceForge →
+# Account → SSH settings. Nothing secret is on the command line or in this repository.
 #
 #   packaging/upload-sourceforge            list what would go up
 #   packaging/upload-sourceforge --upload   upload it
@@ -13,8 +13,9 @@ cd "$(dirname "$(readlink -f "$0")")/.."
 PROJECT=asima-os
 USER_NAME=${SF_USER:-asima-os}
 FOLDER="applications/Asima OS Hub"
-# The builds, one per format. A new format (an AppImage, a Windows installer) adds its file here.
-BUILDS=(build/flatpak/AsimaHub-x86_64.flatpak)
+# The builds, one per format (packaging/flatpak.sh, packaging/appimage.sh). A new format (a
+# Windows installer) adds its file here.
+BUILDS=(build/flatpak/AsimaHub-x86_64.flatpak build/appimage/AsimaHub-x86_64.AppImage)
 
 say() { echo "upload-sourceforge: $*"; }
 die() { echo "upload-sourceforge: $*" >&2; exit 1; }
@@ -33,7 +34,7 @@ grep -q "<release version=\"${version}\"" io.github.asimaos.Hub.metainfo.xml ||
 
 files=()
 for f in "${BUILDS[@]}"; do [[ -f ${f} ]] && files+=("${f}"); done
-(( ${#files[@]} > 0 )) || die "no builds in build/ (packaging/flatpak.sh makes the Flatpak)"
+(( ${#files[@]} > 0 )) || die "no builds in build/ (packaging/flatpak.sh and packaging/appimage.sh make them)"
 
 ROOT="${USER_NAME}@frs.sourceforge.net:/home/frs/project/${PROJECT}/"
 say "Asima Hub ${version} → ${ROOT}${FOLDER}/${version}/"

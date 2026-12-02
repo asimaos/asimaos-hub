@@ -10,6 +10,7 @@
 #include <QCommandLineParser>
 #include <QDBusConnection>
 #include <QDBusMessage>
+#include <QDBusPendingCall>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -45,12 +46,19 @@ void askToCheckAtSignIn()
                                       {QStringLiteral("commandline"), QStringList{QStringLiteral("asimaos-hub"), QStringLiteral("--check")}}};
         QDBusConnection::sessionBus().asyncCall(m);
     } else {
+        // An AppImage runs from a mount that changes every time: the entry names the AppImage file.
+        // Quoted as the Desktop Entry spec says: \ " ` $ escaped inside the quotes, every
+        // backslash then escaped again for the file's string rules, and % doubled.
+        QString exe = qEnvironmentVariable("APPIMAGE", QCoreApplication::applicationFilePath());
+        exe.replace(QLatin1Char('\\'), QStringLiteral("\\\\")).replace(QLatin1Char('"'), QStringLiteral("\\\""))
+            .replace(QLatin1Char('`'), QStringLiteral("\\`")).replace(QLatin1Char('$'), QStringLiteral("\\$"));
+        exe.replace(QLatin1Char('\\'), QStringLiteral("\\\\")).replace(QLatin1Char('%'), QStringLiteral("%%"));
         const QString dir = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/autostart");
         QDir().mkpath(dir);
         QFile f(dir + QStringLiteral("/io.github.asimaos.Hub-check.desktop"));
         if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
-            f.write(QStringLiteral("[Desktop Entry]\nType=Application\nName=Asima Hub: new versions\nExec=%1 --check\n"
-                                   "NoDisplay=true\nX-KDE-autostart-phase=2\n").arg(QCoreApplication::applicationFilePath()).toUtf8());
+            f.write(QStringLiteral("[Desktop Entry]\nType=Application\nName=Asima Hub: new versions\nExec=\"%1\" --check\n"
+                                   "NoDisplay=true\nX-KDE-autostart-phase=2\n").arg(exe).toUtf8());
     }
     settings.setValue(QStringLiteral("checkAtSignIn"), true);
 }
