@@ -10,7 +10,7 @@ body:
     id: version
     attributes:
       label: Asima Hub's version, and your system
-      description: "`flatpak info io.github.asimaos.Hub` shows the version; for example: 0.3.0 on Fedora 45."
+      description: "`flatpak info io.github.asimaos.Hub` shows the version; for example: 1.12 on Fedora 45."
     validations:
       required: true
   - type: textarea

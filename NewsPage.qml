@@ -52,7 +52,10 @@ DPage {
             icon: modelData.current ? "checkmark" : "view-calendar"
             tone: modelData.current ? "ok" : "info"
             spacing: 6
-            actions: [ StatusPill { visible: !!release.modelData.current; text: qsTr("You have this"); tone: "ok" } ]
+            actions: [
+                StatusPill { visible: !!release.modelData.test; text: qsTr("Test version"); tone: "warn" },
+                StatusPill { visible: !!release.modelData.current; text: qsTr("You have this"); tone: "ok" }
+            ]
             Repeater {
                 model: release.modelData.notes || []
                 delegate: UiText {

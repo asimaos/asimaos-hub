@@ -3,8 +3,9 @@
 #include "pccheck.h"
 
 #include <QCoreApplication>
-#include <QProcess>
-
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
 #include <QDate>
 #include <QDateTime>
 #include <QDesktopServices>
@@ -17,13 +18,14 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QProcess>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QTimer>
 #include <QUrlQuery>
 
 #include <algorithm>
-#include <memory>
 
 #ifndef ASIMAOS_HUB_FEED
 #define ASIMAOS_HUB_FEED ""
@@ -50,6 +52,12 @@ QString runningVersion()
     return {};
 }
 
+// A download's state before it starts.
+QVariantMap idleDownload()
+{
+    return {{"active", false}, {"received", 0.0}, {"total", 0.0}, {"done", false}, {"file", QString()}, {"error", QString()}};
+}
+
 QString niceDate(const QString &iso)
 {
     const QDate d = QDate::fromString(iso, Qt::ISODate);
@@ -62,8 +70,8 @@ HubEngine::HubEngine(bool demo, QObject *parent)
     : QObject(parent)
     , m_demo(demo)
 {
-    m_download = QVariantMap{{"active", false}, {"received", 0.0}, {"total", 0.0}, {"done", false}, {"file", QString()}, {"error", QString()}};
-    m_isoDownload = m_download;
+    m_download = idleDownload();
+    m_isoDownload = idleDownload();
     m_report = QVariantMap{{"text", QString()}, {"state", QString()}, {"message", QString()}};
     if (m_demo) {
         loadDemo();
@@ -71,6 +79,7 @@ HubEngine::HubEngine(bool demo, QObject *parent)
     }
     m_pcCheck = PcCheck::run();
     m_installed = runningVersion();
+    m_testVersions = QSettings().value(QStringLiteral("Updates/testVersions"), false).toBool();
     const QString feed = qEnvironmentVariableIsSet("ASIMAOS_HUB_FEED") ? qEnvironmentVariable("ASIMAOS_HUB_FEED")
                                                                       : QStringLiteral(ASIMAOS_HUB_FEED);
     m_builtinFeed = feed.startsWith(QLatin1String("https://")) ? feed : QString();
@@ -131,6 +140,19 @@ void HubEngine::tryFeed(int index, const QString &lastError)
             m_feedUrl = url;
         });
     });
+}
+
+void HubEngine::setTestVersions(bool on, bool remember)
+{
+    if (on == m_testVersions)
+        return;
+    m_testVersions = on;
+    if (remember && !m_demo)
+        QSettings().setValue(QStringLiteral("Updates/testVersions"), on);
+    if (!m_feed.isEmpty())
+        applyFeed(m_feed);
+    else
+        emit feedChanged();
 }
 
 // ───────────────────────────────────────────────────────────────────────── sources (Stable 1.12)
@@ -246,6 +268,97 @@ void HubEngine::openApp(const QString &id)
         QDesktopServices::openUrl(QUrl(QStringLiteral("https://flathub.org/apps/") + id));
 }
 
+// ───────────────────────────────────────────────────────────────────────── through App Center
+
+namespace {
+const QString kAppCenter = QStringLiteral("io.github.asimaos.AppCenter");
+const QString kAppCenterPath = QStringLiteral("/io/github/asimaos/AppCenter");
+
+QString appCenterError(const QDBusMessage &reply)
+{
+    const QString name = reply.errorName();
+    if (name == QLatin1String("org.freedesktop.DBus.Error.UnknownMethod") || name == QLatin1String("org.freedesktop.DBus.Error.UnknownInterface"))
+        return HubEngine::tr("This needs a newer Asima OS. Update it first, or open each app in your software store.");
+    return HubEngine::tr("Asima App Center can't be reached right now.");
+}
+} // namespace
+
+void HubEngine::callAppCenter(const QString &method, const QVariantList &args, std::function<void(const QDBusMessage &)> done, int tries)
+{
+    QDBusMessage call = QDBusMessage::createMethodCall(kAppCenter, kAppCenterPath, kAppCenter, method);
+    call.setArguments(args);
+    auto *w = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call, 30000), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, w, method, args, done, tries] {
+        const QDBusMessage reply = w->reply();
+        w->deleteLater();
+        // Started by this call, App Center may not be listening yet: try again shortly.
+        const QString error = reply.errorName();
+        if (tries > 0 && (error == QLatin1String("org.freedesktop.DBus.Error.UnknownObject")
+                          || error == QLatin1String("org.freedesktop.DBus.Error.ServiceUnknown"))) {
+            QTimer::singleShot(1500, this, [this, method, args, done, tries] { callAppCenter(method, args, done, tries - 1); });
+            return;
+        }
+        if (done)
+            done(reply);
+    });
+}
+
+void HubEngine::installApps(const QVariantList &apps)
+{
+    QStringList list;
+    static const QRegularExpression valid(QStringLiteral("^[A-Za-z0-9_.-]+$"));
+    for (const QVariant &v : apps) {
+        const QVariantMap a = v.toMap();
+        const QString kind = a.value("kind").toString(), id = a.value("id").toString();
+        if (kind == QLatin1String("flatpak") && valid.match(id).hasMatch())
+            list << kind + QLatin1Char(':') + id + QLatin1Char(':') + a.value("name").toString().simplified();
+    }
+    if (list.isEmpty())
+        return;
+    if (m_demo)
+        return emit toast(tr("Asima App Center asks you, then installs them."), QStringLiteral("ok"));
+    callAppCenter(QStringLiteral("Install"), {list, QString()}, [this](const QDBusMessage &reply) {
+        if (reply.type() == QDBusMessage::ErrorMessage)
+            emit toast(appCenterError(reply), QStringLiteral("warn"));
+    });
+}
+
+void HubEngine::applyLook()
+{
+    if (m_lookJson.isEmpty())
+        return;
+    if (m_demo)
+        return emit toast(tr("Asima App Center asks you, then applies it."), QStringLiteral("ok"));
+    callAppCenter(QStringLiteral("ApplyLook"), {m_lookJson, QString()}, [this](const QDBusMessage &reply) {
+        if (reply.type() == QDBusMessage::ErrorMessage)
+            emit toast(appCenterError(reply), QStringLiteral("warn"));
+    });
+}
+
+void HubEngine::undoLook()
+{
+    if (m_demo)
+        return;
+    callAppCenter(QStringLiteral("UndoLook"), {QString()}, [this](const QDBusMessage &reply) {
+        if (reply.type() == QDBusMessage::ErrorMessage)
+            emit toast(appCenterError(reply), QStringLiteral("warn"));
+    });
+}
+
+void HubEngine::refreshLook()
+{
+    if (m_demo || m_installed.isEmpty())
+        return;
+    callAppCenter(QStringLiteral("Look"), {}, [this](const QDBusMessage &reply) {
+        const QString json = reply.type() == QDBusMessage::ReplyMessage ? reply.arguments().value(0).toString() : QString();
+        const QVariantMap applied = QJsonDocument::fromJson(json.toUtf8()).object().toVariantMap();
+        if (applied != m_appliedLook) {
+            m_appliedLook = applied;
+            emit appliedLookChanged();
+        }
+    });
+}
+
 bool HubEngine::loadFeed(const QByteArray &data, const QByteArray &signature, const QByteArray &key, QString *error)
 {
     const auto fail = [error](const QString &message) {
@@ -271,7 +384,8 @@ void HubEngine::failFeed(const QString &message)
 }
 
 namespace {
-// A file the feed points to: an https address, a size and a SHA-256, or nothing.
+// A file the feed points to: an https address, a size and a SHA-256, or nothing. Its mirrors (other
+// https addresses of the same file) are tried in turn when the address doesn't answer.
 QVariantMap fileEntry(const QJsonObject &o)
 {
     const QUrl url(o.value("url").toString());
@@ -279,18 +393,27 @@ QVariantMap fileEntry(const QJsonObject &o)
     static const QRegularExpression hexRx(QStringLiteral("^[0-9a-f]{64}$"));
     if (!url.isValid() || url.scheme() != QLatin1String("https") || !hexRx.match(sha).hasMatch())
         return {};
-    return QVariantMap{{"url", url.toString()}, {"size", o.value("size").toDouble()}, {"sha256", sha}};
+    QStringList mirrors;
+    for (const QJsonValue &m : o.value("mirrors").toArray()) {
+        const QUrl mirror(m.toString());
+        if (mirror.isValid() && mirror.scheme() == QLatin1String("https") && !mirror.host().isEmpty())
+            mirrors << mirror.toString();
+    }
+    return QVariantMap{{"url", url.toString()}, {"size", o.value("size").toDouble()}, {"sha256", sha}, {"mirrors", mirrors}};
 }
 } // namespace
 
 void HubEngine::applyFeed(const QJsonObject &feed)
 {
+    m_feed = feed;
     QJsonArray releases = feed.value("releases").toArray();
     QList<QJsonObject> list;
     static const QRegularExpression versionRx(QStringLiteral("^\\d{4}\\.\\d{2}\\.\\d{2}\\.\\d+$"));
     for (const QJsonValue &v : releases) {
         const QJsonObject r = v.toObject();
-        if (versionRx.match(r.value("version").toString()).hasMatch())
+        // Stable versions; test versions (beta) only when the person asked for them.
+        const bool stable = r.value("channel").toString() == QLatin1String("stable");
+        if (versionRx.match(r.value("version").toString()).hasMatch() && (stable || m_testVersions))
             list.append(r);
     }
     std::sort(list.begin(), list.end(), [](const QJsonObject &a, const QJsonObject &b) {
@@ -303,21 +426,33 @@ void HubEngine::applyFeed(const QJsonObject &feed)
             {"date", niceDate(r.value("date").toString())},
             {"notes", r.value("notes").toArray().toVariantList()},
             {"current", r.value("version").toString() == m_installed},
+            {"test", r.value("channel").toString() != QLatin1String("stable")},
         });
     }
+    const QString shownBefore = m_latest.value("version").toString();
     m_latest.clear();
     if (!list.isEmpty()) {
         const QJsonObject r = list.first();
         const QString version = r.value("version").toString();
+        // Another version is offered now (a new release, or test versions switched): its own
+        // download state, unless a download is running.
+        if (version != shownBefore) {
+            if (!m_download.value("active").toBool())
+                m_download = idleDownload();
+            if (!m_isoDownload.value("active").toBool())
+                m_isoDownload = idleDownload();
+        }
         const QVariantMap update = fileEntry(r.value("update").toObject());
         m_latest = QVariantMap{
             {"version", version},
             {"channel", r.value("channel").toString()},
+            {"test", r.value("channel").toString() != QLatin1String("stable")},
             {"date", niceDate(r.value("date").toString())},
             {"size", update.value("size").toDouble()},
             {"notes", r.value("notes").toArray().toVariantList()},
             {"newer", m_installed.isEmpty() || compareVersions(version, m_installed) > 0},
             {"url", update.value("url").toString()},
+            {"mirrors", update.value("mirrors")},
             {"sha256", update.value("sha256").toString()},
             {"iso", fileEntry(r.value("iso").toObject())},
         };
@@ -358,10 +493,20 @@ void HubEngine::applyFeed(const QJsonObject &feed)
                                   {"text", n.value("text").toString()},
                                   {"link", link.isValid() && link.scheme() == QLatin1String("https") ? link.toString() : QString()}});
     }
-    // The app groups (Apps page: links into the software store) and the Hub's own newest version
-    // (Windows and the AppImage update themselves from it).
+    // The app groups (Apps page).
     m_groups = feed.value("groups").toArray().toVariantList();
-    m_hubRelease = feed.value("hub").toObject().toVariantMap();
+    // "Reinvent Asima OS UI": handed to App Center as it is (App Center checks every part).
+    const QJsonObject look = feed.value("look").toObject();
+    m_look.clear();
+    m_lookJson.clear();
+    if (!look.value("id").toString().isEmpty() && !look.value("parts").toArray().isEmpty()) {
+        QVariantList parts;
+        for (const QJsonValue &p : look.value("parts").toArray())
+            parts << QVariantMap{{"kind", p.toObject().value("kind").toString()}, {"name", p.toObject().value("name").toString()}};
+        m_look = QVariantMap{{"id", look.value("id").toString()}, {"title", look.value("title").toString()},
+                             {"summary", look.value("summary").toString()}, {"parts", parts}};
+        m_lookJson = QString::fromUtf8(QJsonDocument(look).toJson(QJsonDocument::Compact));
+    }
     static const QRegularExpression mailRx(QStringLiteral("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"));
     const QString email = feed.value("reports").toObject().value("email").toString().trimmed();
     m_reportEmail = mailRx.match(email).hasMatch() ? email : QString();
@@ -419,8 +564,9 @@ void HubEngine::startDownload(const QString &kind)
         return;
     }
     m_activeKind = kind;
-    // The person's mirrors, with the same file name, after the feed's own address.
-    m_downloadTries.clear();
+    // After the feed's address: the feed's own mirrors of the file, then the person's download
+    // sources with the same file name.
+    m_downloadTries = entry.value("mirrors").toStringList();
     for (const QVariant &m : downloadSources())
         m_downloadTries << m.toMap().value("url").toString() + QLatin1Char('/') + url.fileName();
     fetchDownload(kind, url);
@@ -586,14 +732,14 @@ void HubEngine::loadDemo()
     const QJsonObject feed = QJsonDocument::fromJson(R"({
       "format": 2,
       "releases": [
-        { "version": "2026.12.01.1", "channel": "beta", "date": "2026-12-01",
+        { "version": "2026.12.01.1", "channel": "stable", "date": "2026-12-01",
           "notes": ["KDE Plasma 6.8.4 and Linux 7.3.9", "Android apps start twice as fast",
                     "Asima Maintenance can restore a backup into a new folder"],
           "update": { "url": "https://example.invalid/asimaos-2026.12.01.1-x86_64.aosupd", "size": 3612344320,
                       "sha256": "0000000000000000000000000000000000000000000000000000000000000000" },
           "iso": { "url": "https://example.invalid/asimaos-2026.12.01.1-x86_64.iso", "size": 4617089024,
                    "sha256": "1111111111111111111111111111111111111111111111111111111111111111" } },
-        { "version": "2026.11.18.1", "channel": "beta", "date": "2026-11-18",
+        { "version": "2026.11.18.1", "channel": "stable", "date": "2026-11-18",
           "notes": ["Snap, Nix and Android apps (Waydroid) for everyone", "TPM unlock only for genuine Asima OS boot images",
                     "The start menu shows each version's number"] },
         { "version": "2026.11.16.2", "channel": "beta", "date": "2026-11-16",
@@ -614,6 +760,13 @@ void HubEngine::loadDemo()
         { "id": "office", "title": "Office", "summary": "Documents, spreadsheets, mail and notes",
           "apps": [ { "kind": "flatpak", "id": "org.libreoffice.LibreOffice", "name": "LibreOffice" },
                     { "kind": "flatpak", "id": "org.mozilla.Thunderbird", "name": "Thunderbird" } ] } ],
+      "look": { "id": "sample-look", "title": "Sample look",
+                "summary": "A dark global theme with rounded windows, and a tidier way to tile windows.",
+                "files": [ { "name": "sample.tar.gz", "url": "https://example.invalid/sample.tar.gz",
+                             "sha256": "2222222222222222222222222222222222222222222222222222222222222222" } ],
+                "parts": [ { "kind": "global-theme", "id": "org.example.sample", "file": "sample.tar.gz", "path": "look", "name": "Sample global theme" },
+                           { "kind": "window-decoration", "id": "Sample", "file": "sample.tar.gz", "path": "aurorae/Sample", "name": "Rounded windows" },
+                           { "kind": "kwin-script", "id": "sampletiling", "file": "sample.tar.gz", "path": "tiling", "name": "Window tiling" } ] },
       "links": { "guides": "https://example.invalid/guides", "wiki": "https://example.invalid/wiki",
                  "website": "https://example.invalid/" },
       "reports": { "email": "reports@example.invalid" }

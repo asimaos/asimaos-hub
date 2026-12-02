@@ -54,9 +54,17 @@ DPage {
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 4
-                UiText {
-                    text: page.l.newer ? qsTr("Asima OS %1 is available").arg(page.l.version) : qsTr("Asima OS is up to date")
-                    variant: "title"
+                RowLayout {
+                    spacing: 10
+                    UiText {
+                        text: page.l.newer ? qsTr("Asima OS %1 is available").arg(page.l.version) : qsTr("Asima OS is up to date")
+                        variant: "title"
+                    }
+                    StatusPill {
+                        visible: !!page.l.newer && !!page.l.test
+                        text: qsTr("Test version")
+                        tone: "warn"
+                    }
                 }
                 UiText {
                     Layout.fillWidth: true
@@ -140,6 +148,22 @@ DPage {
                 wrapMode: Text.WordWrap
             }
         }
+    }
+
+    Card {
+        visible: Backend.configured
+        Layout.fillWidth: true
+        title: qsTr("Test versions")
+        subtitle: qsTr("Also offer beta versions, before they become stable. They help find problems, and may have some.")
+        icon: "applications-science"
+        actions: [
+            DSwitch {
+                checked: Backend.testVersions
+                enabled: !page.d.active
+                onToggled: Backend.testVersions = checked
+                Accessible.name: qsTr("Test versions")
+            }
+        ]
     }
 
     InfoBanner {

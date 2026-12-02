@@ -11,9 +11,10 @@
   <description>
     <p>Asima Hub brings you to Asima OS and keeps it up to date. It shows what Asima OS will do on
     your PC, downloads the newest version and writes it to a USB stick, checked from start to end.</p>
-    <p>On Asima OS it downloads new versions and hands them to Asima Updater, shows the project's
-    news and what is new in each version, opens the guides and the wiki, and helps you send a
-    problem report by email.</p>
+    <p>On Asima OS it downloads new versions and hands them to Asima Updater, offers groups of apps
+    that go well together and a new look for your desktop (Asima App Center makes both changes,
+    after asking you), shows the project's news and what is new in each version, opens the guides
+    and the wiki, and helps you send a problem report by email.</p>
   </description>
   <launchable type="desktop-id">io.github.asimaos.Hub.desktop</launchable>
   <url type="homepage">https://asimaos.pages.dev/</url>
@@ -45,6 +46,13 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.12" date="2026-12-02">
+      <description>
+        <p>Stable versions by default, test versions when you switch them on; each download tries
+        its mirrors; your own sources for the news and the downloads; app groups ticked and
+        installed by Asima App Center; "Reinvent Asima OS UI", a new look for the desktop with Undo.</p>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-11-25">
       <description>
         <p>The first version of Asima Hub: what Asima OS will do on this PC, the download and the

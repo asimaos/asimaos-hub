@@ -36,7 +36,7 @@ rm -f "${OUT}"/*.png
 # PAGE[:STATE][@WxH] → screenshots/asimaos-hub-PAGE[-last part of STATE]-THEME.png
 SHOTS="updates updates:downloading updates:downloaded updates:empty
        updates:unset get get:iso-downloading get:iso-downloaded get:writing@1320x1560 get:written@1320x1560
-       news apps sources help report:report"
+       news apps look sources help report:report"
 for theme in light dark; do
     for shot in ${SHOTS}; do
         size=1320x860

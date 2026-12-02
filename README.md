@@ -1,9 +1,10 @@
 # Asima Hub
 
-Asima OS's online companion, and the one Asima OS app that goes on the internet. On any Linux (and
-later Windows) it shows what Asima OS will do on the PC, downloads it and writes the USB stick; on
-Asima OS it also downloads updates and hands them to Asima Updater, shows the project's news and
-helps send a problem report. It is never part of the Asima OS image: install it only if you want it.
+Asima OS's online companion. On any Linux (and later Windows) it shows what Asima OS will do on the
+PC, downloads it and writes the USB stick; on Asima OS it also downloads updates and hands them to
+Asima Updater, offers app groups and a new look for the desktop (both made by Asima App Center after
+asking), shows the project's news and helps send a problem report. It is never part of the Asima OS
+image: install it only if you want it.
 
 App ID `io.github.asimaos.Hub`. Qt 6 and QML, with Asima UI, the design system it shares with the
 Asima OS apps. Website: [asimaos.pages.dev](https://asimaos.pages.dev/) · the OS:
@@ -18,15 +19,18 @@ Asima OS apps. Website: [asimaos.pages.dev](https://asimaos.pages.dev/) · the O
 | Windows | `.exe` | From the feed | Later |
 
 The Hub's own files are attached to this repository's GitHub Releases; `releases/latest/download/<file>`
-always gives the newest. On Asima OS, "Get Asima Hub" in Asima Manager and Asima Maintenance
-downloads it from there, and Asima App Center installs the file. The installer will offer it for
-after the first sign-in (later).
+always gives the newest. On Asima OS, "Get Asima Hub" in Asima Manager and Asima Maintenance asks
+Asima App Center, which downloads it from there (App Center is the one system app whose online
+addresses can change). The installer will offer it for after the first sign-in (later).
 
 | Page | Shows | Actions | Status |
 | --- | --- | --- | --- |
-| Updates (Asima OS) | The newest release from the feed, the version installed now | Download (resumes where it stopped), checked against the feed's SHA-256, then "Open in Asima Updater": the file opens through the desktop portal in Asima Updater, which checks its signature, installs it and restarts (since Stable 1.12 the Hub no longer talks to Asima Updater's service itself) | Built |
+| Updates (Asima OS) | The newest stable release from the feed (test versions too when switched on), the version installed now | Download (resumes where it stopped, tries the file's mirrors), checked against the feed's SHA-256, then "Open in Asima Updater": the file opens through the desktop portal in Asima Updater, which checks its signature and installs it | Built |
 | Get Asima OS (everywhere; the first page outside Asima OS) | "What you'll get on this PC", the newest ISO, the USB sticks plugged in | Download the ISO (resumes, checked against the feed's SHA-256), write it to a USB stick (below), how to start the PC from it | Built |
-| What's new | The news, and the notes of every version with the installed one marked | Read more (a news item's link) | Built |
+| What's new | The news, and the notes of every version offered, with the installed one marked | Read more (a news item's link) | Built |
+| Apps | The feed's app groups (system, gaming, office, developer, Windows apps) | On Asima OS: tick apps, then Asima App Center installs them after asking; elsewhere: open each in the software store | Built |
+| Reinvent UI (Asima OS) | The look the feed offers: a KDE global theme and its parts, KWin scripts, a few settings | Apply it, or Undo: Asima App Center puts it into the home folder (or takes it out) after asking | Built; the look itself is chosen by the team |
+| Sources | Where the Hub goes online | Add, switch off or remove feed sources and download sources of your own | Built |
 | Guides & wiki | Links from the feed | Open in the browser | Built |
 | Problem report | The report Asima Maintenance saved | Read and edit it, then "Save and write an email": the report is saved in Downloads and the mail app opens with the project's address from the feed | Built; the address comes once the project has one |
 
@@ -51,42 +55,56 @@ SHA-256, then reads the stick back and compares again; only then does it call th
 `asimaos-hub --write-test ISO --sha256 HEX` writes to the file named by `ASIMAOS_HUB_TEST_TARGET`
 instead (the tests; without it nothing is written).
 
-**Apps and sources** (Stable 1.12). The Apps page shows the feed's app groups (Gaming, Office…)
-as links: each app opens in the computer's own software store (`appstream://`, Asima App Center or
-Discover on Asima OS), else its Flathub page; the Hub installs nothing itself. The Sources page lists
-where the Hub goes online, because services move over the years: the feed address this version
-ships (only an update of the Hub changes it), then sources the person adds, tried in turn, and
-download mirrors of the person's (the same file name in another folder) used when a file's own
-address doesn't answer. Signed data stays safe from
-any source: the feed is checked against the feed key, the downloads against the feed's SHA-256.
+**Changes on Asima OS go through Asima App Center.** The Hub's sandbox has one opening for changes:
+Asima App Center's session service (`io.github.asimaos.AppCenter`, started on demand). The Hub asks
+it to install the apps ticked on the Apps page (`Install`), to apply the feed's look (`ApplyLook`)
+or to undo it (`UndoLook`); App Center shows what will change and asks the person first, then does
+it in its queue with its progress. The look goes into the home folder only, with KDE's own tools;
+App Center keeps the settings it replaces, so Undo puts the earlier look back, and Reset settings in
+Asima Maintenance takes it out too. Away from Asima OS the apps open in the computer's own software
+store (`appstream://`), else on Flathub's website, and there is no look page.
+
+**Sources.** Services move over the years, so the Sources page lists where the Hub goes online: the
+feed address this version ships (only an update of the Hub changes it), then sources the person
+adds, tried in turn; and for the downloads, after the file's own address and its mirrors in the
+feed, download sources of the person's (the same file name in another folder). Signed data stays
+safe from any source: the feed is checked against the feed key, the downloads against the feed's
+SHA-256.
 
 **The feed** (format 2, built) is one JSON file on the Asima OS website,
 `https://asimaos.pages.dev/feed/feed.json`, with a detached Ed25519 signature,
 `feed.json.sig`, made with the **feed key**. The Hub carries the feed key's public half
 (`src/feedcheck.h`, with its fingerprint) and refuses a feed whose signature doesn't verify, as a
 whole; the release key stays for the OS. The website's `scripts/make-feed` builds the feed from the
-website's news posts and its `feed/` folder (the published versions, the app groups the Hub's Apps page shows as links into the software store, the links) and
-signs it. The update file and the ISO are checked against
+website's news posts and its `feed/` folder (the published versions with their channel and
+mirrors, the app groups, the look, the links) and signs it. The update file and the ISO are checked against
 the feed's SHA-256, and Asima Updater checks an update's release signature again.
 
 ```json
 { "format": 2,
-  "releases": [ { "version": "2026.12.01.1", "channel": "beta", "date": "2026-12-01", "notes": ["…"],
-                  "update": { "url": "https://…/asimaos-2026.12.01.1-x86_64.aosupd", "size": 3612344320, "sha256": "…" },
-                  "iso":    { "url": "https://…/asimaos-2026.12.01.1-x86_64.iso", "size": 4617089024, "sha256": "…" } } ],
-  "news":   [ { "date": "2026-12-01", "title": "…", "text": "…", "link": "https://…" } ],
-  "groups": [ { "id": "gaming", "title": "Gaming", "apps": [ { "id": "com.valvesoftware.Steam", "from": "flathub" } ] } ],
-  "hub":    { "version": "0.2.0", "files": { "appimage": { "url": "…", "sha256": "…" }, "windows": { "url": "…", "sha256": "…" } } },
+  "releases": [ { "version": "2026.12.02.1", "channel": "stable", "date": "2026-12-02", "notes": ["…"],
+                  "update": { "url": "https://…/asimaos-2026.12.02.1-x86_64.aosupd", "size": 3628478536, "sha256": "…",
+                              "mirrors": ["https://…/asimaos-2026.12.02.1-x86_64.aosupd"] },
+                  "iso":    { "url": "https://…/asimaos-2026.12.02.1-x86_64.iso", "size": 4787247104, "sha256": "…",
+                              "mirrors": ["https://…/asimaos-2026.12.02.1-x86_64.iso"] } } ],
+  "news":   [ { "date": "2026-12-02", "title": "…", "text": "…", "link": "https://…" } ],
+  "groups": [ { "id": "gaming", "title": "Gaming", "summary": "…",
+                "apps": [ { "kind": "flatpak", "id": "com.valvesoftware.Steam", "name": "Steam" } ] } ],
+  "look":   { "id": "…", "title": "…", "summary": "…",
+              "files": [ { "name": "…", "url": "https://…", "sha256": "…" } ],
+              "parts": [ { "kind": "global-theme", "id": "…", "file": "…", "path": "…", "name": "…" } ],
+              "settings": [ { "file": "kwinrc", "group": "…", "key": "…", "value": "…" } ] },
   "links":  { "guides": "https://…", "wiki": "https://…", "website": "https://…" },
   "reports": { "email": "…" } }
 ```
 
 The feed's address is set at build time (`ASIMAOS_HUB_FEED`, https only): the Flatpak's is the one
-above; other builds have none and say so. `asimaos-hub --check-feed FILE [--feed-key HEX]` checks a
-feed file against `FILE.sig` and prints what the Hub reads from it (the tests use it). Inside the
+above; other builds have none and say so. `asimaos-hub --check-feed FILE [--feed-key HEX] [--test-versions]`
+checks a feed file against `FILE.sig` and prints what the Hub reads from it (the tests use it). Inside the
 Flatpak it reads the installed version from the host (`/run/host/os-release`) and saves downloads
 in the Downloads folder (`--filesystem=xdg-download`), from where Asima Updater opens them; on the
-system bus it talks only to UDisks, to write the ISO to a USB stick. The Flatpak bundle:
+system bus it talks only to UDisks, to write the ISO to a USB stick, and on the session bus to
+Asima App Center (above). The Flatpak bundle:
 `packaging/flatpak.sh` (below).
 
 ## Building

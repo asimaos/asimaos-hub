@@ -58,6 +58,7 @@ qt_add_qml_module(asimaos-hub
         GetPage.qml
         AppsPage.qml
         SourcesPage.qml
+        LookPage.qml
 )
 
 target_link_libraries(asimaos-hub PRIVATE

@@ -10,8 +10,6 @@
 #include <QCommandLineParser>
 #include <QDBusConnection>
 #include <QDBusMessage>
-#include <QDBusPendingCall>
-#include <QDBusVariant>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -19,12 +17,11 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QProcess>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTextStream>
-#include <QTimer>
 #include <QQmlApplicationEngine>
+#include <QTimer>
 #include <QtQml/qqmlextensionplugin.h>
 
 Q_IMPORT_QML_PLUGIN(Asima_UiPlugin)
@@ -107,12 +104,14 @@ int checkFeedFile(HubEngine &engine, const QString &path, const QByteArray &key)
         out = QJsonObject{{"ok", true},
                           {"latest", latest.value("version").toString()},
                           {"update", latest.value("url").toString()},
+                          {"mirrors", latest.value("mirrors").toStringList().join(QLatin1Char(' '))},
+                          {"test", latest.value("test").toBool()},
                           {"iso", latest.value("iso").toMap().value("url").toString()},
                           {"releases", int(engine.releases().size())},
                           {"news", int(engine.news().size())},
                           {"groups", int(engine.groups().size())},
-                          {"reports", engine.canSendReports()},
-                          {"hub", engine.hubRelease().value("version").toString()}};
+                          {"look", engine.look().value("id").toString()},
+                          {"reports", engine.canSendReports()}};
     }
     if (out.isEmpty())
         out = QJsonObject{{"ok", false}, {"error", error}};
@@ -149,13 +148,15 @@ int main(int argc, char *argv[])
                                           QStringLiteral("file"));
     const QCommandLineOption feedKeyOpt(QStringLiteral("feed-key"), QStringLiteral("With --check-feed: a feed key's public half, in hex."),
                                         QStringLiteral("hex"));
+    const QCommandLineOption testVersionsOpt(QStringLiteral("test-versions"),
+                                             QStringLiteral("With --check-feed: offer test versions too."));
     const QCommandLineOption pcCheckOpt(QStringLiteral("pc-check"), QStringLiteral("Print \"What you'll get on this PC\" as JSON."));
     const QCommandLineOption writeTestOpt(QStringLiteral("write-test"),
                                           QStringLiteral("Write ISO (its SHA-256 in --sha256) to ASIMAOS_HUB_TEST_TARGET and check it."),
                                           QStringLiteral("iso"));
     const QCommandLineOption shaOpt(QStringLiteral("sha256"), QStringLiteral("With --write-test: the ISO's SHA-256."), QStringLiteral("hex"));
     parser.addOptions({demoOpt, themeOpt, pageOpt, stateOpt, sizeOpt, shotOpt, delayOpt, checkOpt, checkFeedOpt, feedKeyOpt,
-                       pcCheckOpt, writeTestOpt, shaOpt});
+                       testVersionsOpt, pcCheckOpt, writeTestOpt, shaOpt});
     parser.process(app);
 
     if (parser.isSet(pcCheckOpt)) {
@@ -179,6 +180,7 @@ int main(int argc, char *argv[])
     if (parser.isSet(checkFeedOpt)) {
         qputenv("ASIMAOS_HUB_FEED", QByteArray());   // only the given file, never the release server
         HubEngine engine(false);
+        engine.setTestVersions(parser.isSet(testVersionsOpt), false);
         const QByteArray key = parser.isSet(feedKeyOpt) ? QByteArray::fromHex(parser.value(feedKeyOpt).toLatin1()) : FeedCheck::feedKey();
         return checkFeedFile(engine, parser.value(checkFeedOpt), key);
     }

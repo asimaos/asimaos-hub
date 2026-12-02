@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Asima Hub's release feed: a feed is used only when the feed key signed it. A throwaway Ed25519 key
-# (OpenSSL) signs a sample feed; Asima Hub must read it, and refuse it when a byte changed, the
-# signature is missing, another key signed it or it is in the old format. No network: --check-feed
-# reads files.
+# (OpenSSL) signs a sample feed; Asima Hub must read it (stable versions, test versions only when
+# asked, each file's https mirrors), and refuse it when a byte changed, the signature is missing,
+# another key signed it or it is in the old format. No network: --check-feed reads files.
 set -uo pipefail
 HUB=${1:-build/asimaos-hub}
 T=$(mktemp -d)
@@ -25,21 +25,29 @@ cat > "$T/feed.json" <<EOF
     { "version": "2026.12.01.1", "channel": "beta", "date": "2026-12-01", "notes": ["One"],
       "update": { "url": "https://example.invalid/u.aosupd", "size": 10, "sha256": "$SUM" },
       "iso": { "url": "https://example.invalid/a.iso", "size": 20, "sha256": "$SUM" } },
+    { "version": "2026.11.30.1", "channel": "stable", "date": "2026-11-30", "notes": ["Stable"],
+      "update": { "url": "https://example.invalid/s.aosupd", "size": 10, "sha256": "$SUM",
+                  "mirrors": ["https://mirror.invalid/s.aosupd", "http://plain.invalid/s.aosupd"] },
+      "iso": { "url": "https://example.invalid/s.iso", "size": 20, "sha256": "$SUM" } },
     { "version": "2026.11.18.1", "channel": "beta", "date": "2026-11-18", "notes": ["Two"] },
     { "version": "not-a-version", "notes": ["ignored"] } ],
   "news": [ { "date": "2026-12-01", "title": "Out now", "text": "News.", "link": "https://example.invalid/n" },
             { "date": "no date", "title": "ignored" } ],
-  "groups": [ { "id": "gaming", "title": "Gaming", "apps": [ { "id": "com.valvesoftware.Steam", "from": "flathub" } ] } ],
-  "hub": { "version": "0.2.0" },
+  "groups": [ { "id": "gaming", "title": "Gaming", "apps": [ { "kind": "flatpak", "id": "com.valvesoftware.Steam", "name": "Steam" } ] } ],
+  "look": { "id": "test-look", "title": "Test look", "files": [ { "name": "t.tar.gz", "url": "https://example.invalid/t.tar.gz", "sha256": "$SUM" } ],
+            "parts": [ { "kind": "global-theme", "id": "org.example.test", "file": "t.tar.gz", "path": "look", "name": "Test" } ] },
   "reports": { "email": "reports@example.invalid" } }
 EOF
 sign "$T/feed.json"
 
 R=$(hub "$T/feed.json" --feed-key "$KEY")
 check "a feed signed with the feed key is read"                 '[[ $R == *"\"ok\":true"* ]]'
-check "…the newest release, its update file and its ISO"        '[[ $R == *"\"latest\":\"2026.12.01.1\""* && $R == *u.aosupd* && $R == *a.iso* ]]'
-check "…only the valid releases and news"                       '[[ $R == *"\"releases\":2"* && $R == *"\"news\":1"* ]]'
-check "…the app groups, the Hub's version and the report address" '[[ $R == *"\"groups\":1"* && $R == *"\"hub\":\"0.2.0\""* && $R == *"\"reports\":true"* ]]'
+check "…the newest stable release, its update file and its ISO" '[[ $R == *"\"latest\":\"2026.11.30.1\""* && $R == *s.aosupd* && $R == *s.iso* && $R == *"\"test\":false"* ]]'
+check "…the update's https mirrors only"                        '[[ $R == *"\"mirrors\":\"https://mirror.invalid/s.aosupd\""* ]]'
+check "…only the valid stable releases and news"                '[[ $R == *"\"releases\":1"* && $R == *"\"news\":1"* ]]'
+R=$(hub "$T/feed.json" --feed-key "$KEY" --test-versions)
+check "with test versions: the newest release of any channel"   '[[ $R == *"\"latest\":\"2026.12.01.1\""* && $R == *u.aosupd* && $R == *a.iso* && $R == *"\"test\":true"* && $R == *"\"releases\":3"* ]]'
+check "…the app groups, the look and the report address"     '[[ $R == *"\"groups\":1"* && $R == *"\"look\":\"test-look\""* && $R == *"\"reports\":true"* ]]'
 
 sed 's/Out now/Out NOW/' "$T/feed.json" > "$T/changed.json" && cp "$T/feed.json.sig" "$T/changed.json.sig"
 R=$(hub "$T/changed.json" --feed-key "$KEY")
@@ -53,7 +61,7 @@ R=$(hub "$T/unsigned.json" --feed-key "$KEY")
 check "a feed without its signature is refused"                 '[[ $? -ne 0 && $R == *"\"ok\":false"* ]]'
 
 sed 's#https://example.invalid/u.aosupd#http://example.invalid/u.aosupd#' "$T/feed.json" > "$T/http.json" && sign "$T/http.json"
-R=$(hub "$T/http.json" --feed-key "$KEY")
+R=$(hub "$T/http.json" --feed-key "$KEY" --test-versions)
 check "an update file without https is not offered"             '[[ $R == *"\"ok\":true"* && $R == *"\"update\":\"\""* ]]'
 printf '{ "format": 1, "releases": [] }\n' > "$T/old.json" && sign "$T/old.json"
 R=$(hub "$T/old.json" --feed-key "$KEY")

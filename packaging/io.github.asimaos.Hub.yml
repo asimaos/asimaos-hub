@@ -24,6 +24,9 @@ finish-args:
   - --filesystem=xdg-download
   # Writing the ISO to a USB stick goes through UDisks, which asks for the administrator's password.
   - --system-talk-name=org.freedesktop.UDisks2
+  # On Asima OS, the only opening for changes: Asima App Center's session service installs the
+  # app groups the person ticked and applies or undoes the look, each after asking the person.
+  - --talk-name=io.github.asimaos.AppCenter
 modules:
   - name: asimaos-hub
     buildsystem: cmake-ninja
