@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Puts Asima Hub's builds on SourceForge, next to Asima OS's releases (project asima-os,
+# https://sourceforge.net/projects/asima-os/): Files → applications/Asima OS Hub/VERSION/, with a
+# SHA256SUMS file. VERSION comes from CMakeLists.txt; the builds are the ones packaging/flatpak.sh
+# made. With rsync over SSH as the project's SourceForge account (SF_USER to use another): SSH asks
+# for its password, or uses a key added in SourceForge → Account → SSH settings. Nothing secret is
+# on the command line or in this repository.
+#
+#   packaging/upload-sourceforge            list what would go up
+#   packaging/upload-sourceforge --upload   upload it
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")/.."
+PROJECT=asima-os
+USER_NAME=${SF_USER:-asima-os}
+FOLDER="applications/Asima OS Hub"
+# The builds, one per format. A new format (an AppImage, a Windows installer) adds its file here.
+BUILDS=(build/flatpak/AsimaHub-x86_64.flatpak)
+
+say() { echo "upload-sourceforge: $*"; }
+die() { echo "upload-sourceforge: $*" >&2; exit 1; }
+
+upload=no
+case ${1:-} in
+    "") ;;
+    --upload) upload=yes ;;
+    *) die "usage: packaging/upload-sourceforge [--upload]" ;;
+esac
+
+version=$(sed -n 's/^project(asimaos-hub VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)
+[[ -n ${version} ]] || die "no VERSION in CMakeLists.txt"
+grep -q "<release version=\"${version}\"" io.github.asimaos.Hub.metainfo.xml ||
+    die "io.github.asimaos.Hub.metainfo.xml has no <release> for ${version}"
+
+files=()
+for f in "${BUILDS[@]}"; do [[ -f ${f} ]] && files+=("${f}"); done
+(( ${#files[@]} > 0 )) || die "no builds in build/ (packaging/flatpak.sh makes the Flatpak)"
+
+ROOT="${USER_NAME}@frs.sourceforge.net:/home/frs/project/${PROJECT}/"
+say "Asima Hub ${version} → ${ROOT}${FOLDER}/${version}/"
+for f in "${files[@]}"; do
+    printf '  %-28s %6s MB  built %s\n' "$(basename "${f}")" "$(( $(stat -c %s "${f}") / 1048576 ))" \
+        "$(date -r "${f}" '+%Y-%m-%d %H:%M')"
+done
+say "download links once it is up:"
+for f in "${files[@]}"; do
+    echo "  https://downloads.sourceforge.net/project/${PROJECT}/${FOLDER// /%20}/${version}/$(basename "${f}")"
+done
+if [[ ${upload} != yes ]]; then
+    say "nothing was sent (add --upload to send it)"
+    exit 0
+fi
+
+# The files go up as applications/Asima OS Hub/VERSION/… from a staging folder, sent from its top
+# part, so rsync makes every folder of the path on SourceForge when it doesn't exist yet, and the
+# spaces stay on this side (-L sends the files the links point to; --partial: a cut connection goes
+# on where it stopped when run again).
+STAGE=$(mktemp -d)
+trap 'rm -rf "${STAGE}"' EXIT
+dest="${STAGE}/${FOLDER}/${version}"
+mkdir -p "${dest}"
+for f in "${files[@]}"; do ln -s "${PWD}/${f}" "${dest}/$(basename "${f}")"; done
+(cd "${dest}" && sha256sum -- "${files[@]##*/}" > SHA256SUMS)
+cat "${dest}/SHA256SUMS"
+rsync -avL --partial --progress --chmod=D755,F644 -e ssh "${STAGE}/${FOLDER%%/*}" "${ROOT}"
+say "done"

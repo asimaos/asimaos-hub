@@ -132,7 +132,10 @@ Hub" in Asima Manager and Asima Maintenance downloads the newest one.
    Flathub's `org.flatpak.Builder` when the host has none; the KDE runtime comes from Flathub).
 3. Make a release with the tag `v<version>` and the bundle attached, as a normal release (not a
    pre-release), so that `releases/latest/download/AsimaHub-x86_64.flatpak` points at it.
-4. The bundle doesn't update itself: say in the news that a new version is out.
+4. `packaging/upload-sourceforge --upload` puts the same bundle, with a `SHA256SUMS` file, on
+   SourceForge too, in Files → `applications/Asima OS Hub/<version>/` (without `--upload` it only
+   lists what would go up; SSH asks for the SourceForge account's password).
+5. The bundle doesn't update itself: say in the news that a new version is out.
 
 ## Credits
 
