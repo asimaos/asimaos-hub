@@ -66,7 +66,7 @@ DPage {
                     required property var modelData
                     required property int index
                     Layout.fillWidth: true
-                    iconName: "application-x-executable"
+                    iconName: "package"
                     title: modelData.name || modelData.id
                     subtitle: modelData.id
                     separator: index < (group.modelData.apps || []).length - 1

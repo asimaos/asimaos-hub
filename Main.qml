@@ -26,7 +26,7 @@ B.ApplicationWindow {
         { key: "news", label: qsTr("What's new"), icon: "view-calendar" },
         { key: "apps", label: qsTr("Apps"), icon: "applications-all-symbolic" }
     ]).concat(Backend.installed ? [
-        { key: "look", label: qsTr("Reinvent UI"), icon: "preferences-desktop-theme-global" }] : []).concat([
+        { key: "look", label: qsTr("Reinvent UI"), icon: "draw-brush" }] : []).concat([
         { key: "help", label: qsTr("Guides & wiki"), icon: "help-contents" },
         { key: "report", label: qsTr("Problem report"), icon: "tools-report-bug" },
         { key: "sources", label: qsTr("Sources"), icon: "network-server" }

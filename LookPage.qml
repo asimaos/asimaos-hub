@@ -15,21 +15,23 @@ DPage {
     readonly property var applied: Backend.appliedLook
     readonly property bool inUse: !!page.look.id && page.applied.id === page.look.id
 
+    // Single-colour Breeze icons: Asima UI tints them (the full-colour preferences-* ones would
+    // show as squares).
     readonly property var kinds: ({
-        "global-theme": [qsTr("Global theme"), "preferences-desktop-theme-global"],
-        "plasma-style": [qsTr("Plasma style"), "preferences-desktop-plasma-theme"],
-        "color-scheme": [qsTr("Colours"), "preferences-desktop-color"],
-        "window-decoration": [qsTr("Window decorations"), "preferences-system-windows"],
-        "icons": [qsTr("Icons"), "preferences-desktop-icons"],
-        "cursors": [qsTr("Cursors"), "preferences-desktop-cursors"],
-        "kwin-script": [qsTr("KWin script"), "preferences-system-windows-actions"]
+        "global-theme": [qsTr("Global theme"), "preferences-desktop-theme-global-symbolic"],
+        "plasma-style": [qsTr("Plasma style"), "shapes"],
+        "color-scheme": [qsTr("Colours"), "color-management"],
+        "window-decoration": [qsTr("Window decorations"), "window"],
+        "icons": [qsTr("Icons"), "view-list-icons"],
+        "cursors": [qsTr("Cursors"), "cursor-arrow"],
+        "kwin-script": [qsTr("KWin script"), "code-context"]
     })
 
     // App Center may have changed the look while the Hub waited in the background.
     Component.onCompleted: Backend.refreshLook()
     Connections {
-        target: Window.window
-        function onActiveChanged() { if (Window.window && Window.window.active) Backend.refreshLook() }
+        target: page.Window.window
+        function onActiveChanged() { if (page.Window.window && page.Window.window.active) Backend.refreshLook() }
     }
 
     InfoBanner {
@@ -45,7 +47,7 @@ DPage {
         Layout.fillWidth: true
         title: page.look.title || ""
         subtitle: page.look.summary || ""
-        icon: "preferences-desktop-theme-global"
+        icon: "draw-brush"
         tone: "accent"
         spacing: 0
         actions: [ StatusPill { visible: page.inUse; text: qsTr("In use"); tone: "ok" } ]
@@ -55,7 +57,7 @@ DPage {
                 required property var modelData
                 required property int index
                 Layout.fillWidth: true
-                iconName: (page.kinds[modelData.kind] || ["", "preferences-desktop-theme-global"])[1]
+                iconName: (page.kinds[modelData.kind] || ["", "draw-brush"])[1]
                 title: modelData.name
                 subtitle: (page.kinds[modelData.kind] || [""])[0]
                 separator: index < (page.look.parts || []).length - 1
@@ -67,7 +69,7 @@ DPage {
             DButton {
                 text: page.inUse ? qsTr("Apply again") : qsTr("Apply this look")
                 variant: "primary"
-                iconName: "preferences-desktop-theme-global"
+                iconName: "draw-brush"
                 onClicked: Backend.applyLook()
             }
             DButton {
