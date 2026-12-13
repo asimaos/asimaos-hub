@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.asimaos.Hub</id>
+  <name>Asima Hub</name>
+  <summary>Download Asima OS, write it to a USB stick and get its updates</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="io.github.asimaos">
+    <name>Asima OS team</name>
+  </developer>
+  <description>
+    <p>Asima Hub brings you to Asima OS and keeps it up to date, and it does the same on every
+    computer, Asima OS or not.</p>
+    <ul>
+      <li>Download: choose Asima OS (KDE Plasma) or Asima OS Cosmic LTS (COSMIC, long-term kernel),
+      see what it will do on your PC, and download the ISO, checked against a signed list.</li>
+      <li>USB stick: write the ISO to a USB stick, then read it back and compare it, so a stick is
+      called ready only when it holds exactly the ISO. An ISO you downloaded elsewhere is written
+      too, once it matches the signed list.</li>
+      <li>Updates: download the newest update file. On Asima OS, Asima Updater checks and installs
+      it; for another computer, carry it there on a USB stick.</li>
+      <li>What's new: the project's news and the changes in each version.</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.asimaos.Hub.desktop</launchable>
+  <url type="homepage">https://asimaos.pages.dev/</url>
+  <url type="bugtracker">https://github.com/asimaos/asimaos-hub/issues</url>
+  <url type="vcs-browser">https://github.com/asimaos/asimaos-hub</url>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/asimaos/asimaos-hub/main/screenshots/asimaos-hub-get-light.png</image>
+      <caption>Choose an edition and see what it will do on this PC</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/asimaos/asimaos-hub/main/screenshots/asimaos-hub-usb-chosen-light.png</image>
+      <caption>Write the ISO to a USB stick</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/asimaos/asimaos-hub/main/screenshots/asimaos-hub-updates-light.png</image>
+      <caption>A new version of Asima OS is available</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/asimaos/asimaos-hub/main/screenshots/asimaos-hub-updates-downloading-dark.png</image>
+      <caption>Downloading it, checked against the release server</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/asimaos/asimaos-hub/main/screenshots/asimaos-hub-news-light.png</image>
+      <caption>What's new in each version</caption>
+    </screenshot>
+  </screenshots>
+  <categories>
+    <category>System</category>
+  </categories>
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="1.12.1" date="2026-12-11">
+      <description>
+        <p>The same on every computer: Download, USB stick and Updates, for both editions, Asima OS
+        and Asima OS Cosmic LTS. The USB stick page also writes an ISO you downloaded elsewhere,
+        once it matches the signed list. Update files can be downloaded for another computer and
+        carried there on a USB stick. The app groups and the look moved into Setup Asima on Asima
+        OS, so Asima Hub no longer asks Asima App Center for changes.</p>
+      </description>
+    </release>
+    <release version="1.12" date="2026-12-02">
+      <description>
+        <p>Stable versions by default, test versions when you switch them on; each download tries
+        its mirrors; your own sources for the news and the downloads; app groups ticked and
+        installed by Asima App Center; "Reinvent Asima OS UI", a new look for the desktop with Undo;
+        an AppImage for Linux systems without Flatpak.</p>
+      </description>
+    </release>
+    <release version="0.3.0" date="2026-11-25">
+      <description>
+        <p>The first version of Asima Hub: what Asima OS will do on this PC, the download and the
+        USB stick, updates handed to Asima Updater, the project's news from a signed feed, and
+        problem reports by email.</p>
+      </description>
+    </release>
+  </releases>
+</component>
