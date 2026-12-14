@@ -831,34 +831,32 @@ void HubEngine::loadDemo()
     const QJsonObject feed = QJsonDocument::fromJson(R"({
       "format": 2,
       "releases": [
-        { "version": "2026.12.10.1", "productId": "asimaos", "channel": "stable", "date": "2026-12-10",
-          "notes": ["Unlock the screen with your face or a finger, once you have signed in with your password",
-                    "Setup Asima: apps by kind, three looks for the desktop, and tools that keep the computer in shape",
-                    "Asima Rescue brings back the settings and accounts of a snapshot"],
-          "update": { "url": "https://example.invalid/asimaos-2026.12.10.1-x86_64.aosupd", "size": 3612344320,
-                      "sha256": "0000000000000000000000000000000000000000000000000000000000000000" },
-          "iso": { "url": "https://example.invalid/asimaos-2026.12.10.1-x86_64.iso", "size": 4617089024,
-                   "sha256": "1111111111111111111111111111111111111111111111111111111111111111" } },
         { "version": "2026.12.02.1", "productId": "asimaos", "channel": "stable", "date": "2026-12-02",
           "notes": ["The first stable release", "HP, Canon and Epson printers, and scanners",
-                    "The start menu shows each version's number"] },
-        { "version": "2026.12.10.1", "productId": "asimaos-lts", "channel": "stable", "date": "2026-12-10",
-          "notes": ["COSMIC with Linux's long-term kernel, built like Asima OS",
-                    "The Asima OS apps, the installer and Asima Rescue",
-                    "Unlock COSMIC's lock screen with your face or a finger"],
+                    "The start menu shows each version's number"],
+          "update": { "url": "https://example.invalid/asimaos-2026.12.02.1-x86_64.aosupd", "size": 3628642376,
+                      "sha256": "0000000000000000000000000000000000000000000000000000000000000000" },
+          "iso": { "url": "https://example.invalid/asimaos-2026.12.02.1-x86_64.iso", "size": 4787363840,
+                   "sha256": "1111111111111111111111111111111111111111111111111111111111111111" } },
+        { "version": "2026.12.10.1", "productId": "asimaos-lts", "channel": "beta", "date": "2026-12-12",
+          "notes": ["The first Arch build of Asima OS Cosmic LTS",
+                    "Validated in virtual machines; this sample is not a public release"],
           "update": { "url": "https://example.invalid/asimaos-lts-2026.12.10.1-x86_64.aosupd", "size": 3289645056,
                       "sha256": "2222222222222222222222222222222222222222222222222222222222222222" },
           "iso": { "url": "https://example.invalid/asimaos-lts-2026.12.10.1-x86_64.iso", "size": 4294967296,
                    "sha256": "3333333333333333333333333333333333333333333333333333333333333333" } }
       ],
       "news": [
-        { "date": "2026-12-10", "title": "Asima OS 2026.12.10.1 is out",
-          "text": "Face and fingerprint unlock, a new Setup Asima, and settings brought back from a snapshot.",
+        { "date": "2026-12-13", "title": "The December test round is complete",
+          "text": "Both editions passed the virtual-machine round; release rebuilds still need asimaos-official approval.",
           "link": "https://example.invalid/news" },
         { "date": "2026-12-02", "title": "Stable 1.12: the first stable release",
           "text": "Asima OS is ready for everyday use. Thank you to everyone who tested the betas." }
       ]
     })").object();
+    // The LTS sample is a beta because no LTS release has been published. Demo mode shows test
+    // versions so the other edition can still be demonstrated without calling it stable.
+    m_testVersions = true;
     applyFeed(feed);
 }
 
@@ -881,7 +879,7 @@ void HubEngine::setDemoState(const QString &state)
         // An ISO from the website, matched to the signed list.
         setDemoState(QStringLiteral("iso-downloaded"));
         m_chosenIso = QVariantMap{{"file", QStringLiteral("~/Downloads/asimaos-lts-2026.12.10.1-x86_64.iso")},
-                                  {"name", QStringLiteral("Asima OS Cosmic LTS 2026.12.10.1")},
+                                  {"name", QStringLiteral("Asima OS Cosmic LTS Beta 1.12 (2026.12.10.1)")},
                                   {"detail", tr("Your file, matched to the signed list")},
                                   {"sha256", QStringLiteral("3333333333333333333333333333333333333333333333333333333333333333")},
                                   {"size", 4294967296.0}, {"edition", kLts}, {"version", QStringLiteral("2026.12.10.1")}};
