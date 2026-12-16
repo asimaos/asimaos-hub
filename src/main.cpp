@@ -117,6 +117,7 @@ int checkFeedFile(HubEngine &engine, const QString &path, const QByteArray &key,
         const QVariantMap latest = engine.latest();
         out = QJsonObject{{"ok", true},
                           {"latest", latest.value("version").toString()},
+                          {"name", latest.value("name").toString()},
                           {"product", latest.value("product").toString()},
                           {"productId", latest.value("productId").toString()},
                           {"update", latest.value("url").toString()},

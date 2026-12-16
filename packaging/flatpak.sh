@@ -7,6 +7,8 @@
 #   packaging/flatpak.sh --install   also install it for this user, to try it
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
+HUB_ROOT=${PWD}
+source packaging/common.sh
 APP=io.github.asimaos.Hub
 OUT=build/flatpak
 FLATHUB=https://dl.flathub.org/repo/flathub.flatpakrepo
@@ -14,6 +16,7 @@ FLATHUB=https://dl.flathub.org/repo/flathub.flatpakrepo
 ui=ui
 [[ -f ${ui}/CMakeLists.txt ]] || ui=../asimaos/asimaos-shared/apps/ui
 [[ -f ${ui}/CMakeLists.txt ]] || { echo "flatpak.sh: Asima UI not found (ui/ or ../asimaos/asimaos-shared/apps/ui)" >&2; exit 1; }
+SOURCE_ID=$(hub_source_identity)
 rm -rf "${OUT}/source" && mkdir -p "${OUT}/source"
 tar -c --exclude=./build --exclude=./.git --exclude=./ui --exclude=./screenshots . | tar -x -C "${OUT}/source"
 cp -r "${ui}" "${OUT}/source/ui"
@@ -33,6 +36,7 @@ fi
 "${builder[@]}" --user --install-deps-from=flathub --force-clean --jobs="${jobs}" \
     --state-dir="${OUT}/state" --repo="${OUT}/repo" "${OUT}/app" "packaging/${APP}.yml"
 flatpak build-bundle --runtime-repo="${FLATHUB}" "${OUT}/repo" "${OUT}/AsimaHub-x86_64.flatpak" "${APP}"
+ASIMAOS_HUB_SOURCE_ID="${SOURCE_ID}" write_build_manifest flatpak "${OUT}" AsimaHub-x86_64.flatpak
 sha256sum "${OUT}/AsimaHub-x86_64.flatpak"
 if [[ ${1:-} == --install ]]; then
     flatpak install --user -y --noninteractive --reinstall --bundle "${OUT}/AsimaHub-x86_64.flatpak"

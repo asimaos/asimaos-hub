@@ -36,7 +36,7 @@ class QThread;
 // doesn't verify is refused as a whole, whichever source sent it:
 //
 //   { "format": 2,
-//     "releases": [ { "version": "2026.12.02.1", "productId": "asimaos", "channel": "stable", "date": "2026-12-02", "notes": ["…"],
+//     "releases": [ { "version": "2026.12.02.1", "productId": "asimaos", "channel": "stable", "date": "2026-12-02", "name": "Stable 1.12", "notes": ["…"],
 //                     "update": { "url": "https://…/asimaos-2026.12.02.1-x86_64.aosupd", "size": …, "sha256": "…",
 //                                 "mirrors": ["https://…"] },
 //                     "iso":    { "url": "https://…/asimaos-2026.12.02.1-x86_64.iso", "size": …, "sha256": "…" } } ],

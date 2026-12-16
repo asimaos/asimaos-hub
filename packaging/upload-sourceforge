@@ -1,24 +1,47 @@
 #!/usr/bin/env bash
 # Puts Asima Hub's builds on SourceForge, next to Asima OS's releases (project asima-os,
 # https://sourceforge.net/projects/asima-os/): Files → applications/Asima OS Hub/VERSION/, with a
-# SHA256SUMS file. VERSION comes from CMakeLists.txt; the builds are the ones packaging/flatpak.sh
-# and packaging/appimage.sh made. With rsync over SSH as the project's SourceForge account
-# (SF_USER to use another): SSH asks for its password, or uses a key added in SourceForge →
-# Account → SSH settings. Nothing secret is on the command line or in this repository.
+# SHA256SUMS file. VERSION comes from CMakeLists.txt; the builds are the ones packaging/flatpak.sh,
+# packaging/appimage.sh and packaging/windows.sh made. Each build records its version and source
+# identity, so old files cannot be published under a new version. With rsync over SSH as the project's
+# SourceForge account
+# (SF_USER to use another): the dedicated key ~/.ssh/id_ed25519_sourceforge, or the path in
+# SF_KEY, whose public half is in SourceForge → Account → SSH settings. If the key is not there,
+# SSH asks for the account's password. Nothing secret is on the command line or in this repository.
 #
 #   packaging/upload-sourceforge            list what would go up
 #   packaging/upload-sourceforge --upload   upload it
+#
+# A cleaned workspace can keep a finished payload outside the repository:
+#   ASIMAOS_HUB_RELEASE_DIR=/absolute/path packaging/upload-sourceforge
+# The external directory has the artefacts at its top, SHA256SUMS, and release.info. release.info
+# names the Hub version, the formats and how the payload was checked. The current clean Linux
+# payload says "hashes-only": its hashes are proved, but its exact source identity was not recorded.
+# Set ASIMAOS_HUB_REQUIRE_SOURCE_ID=1 to refuse such a payload.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
-PROJECT=asima-os
-USER_NAME=${SF_USER:-asima-os}
-FOLDER="applications/Asima OS Hub"
-# The builds, one per format (packaging/flatpak.sh, packaging/appimage.sh). A new format (a
-# Windows installer) adds its file here.
-BUILDS=(build/flatpak/AsimaHub-x86_64.flatpak build/appimage/AsimaHub-x86_64.AppImage)
+HUB_ROOT=${PWD}
+source packaging/common.sh
 
 say() { echo "upload-sourceforge: $*"; }
 die() { echo "upload-sourceforge: $*" >&2; exit 1; }
+
+PROJECT=asima-os
+USER_NAME=${SF_USER:-asima-os}
+SF_KEY=${SF_KEY:-${HOME}/.ssh/id_ed25519_sourceforge}
+# rsync passes the -e value to a remote shell, so Bash's %q escapes are not understood there.
+# Double quotes keep a path with spaces together; characters that a remote shell could expand are
+# refused instead of being quoted ambiguously.
+if [[ ${SF_KEY} == *'"'* || ${SF_KEY} == *'$'* || ${SF_KEY} == *'`'* || \
+      ${SF_KEY} == *'\\'* || ${SF_KEY} == *$'\n'* || ${SF_KEY} == *$'\r'* ]]; then
+    die "SF_KEY contains a character that cannot be quoted safely for rsync"
+fi
+SSH_COMMAND="ssh -o ConnectTimeout=30 -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ControlMaster=auto -o ControlPath=/tmp/asimaos-hub-sourceforge-%C -o ControlPersist=300"
+if [[ -f ${SF_KEY} ]]; then
+    SSH_COMMAND+=" -i \"${SF_KEY}\" -o IdentitiesOnly=yes"
+fi
+RSYNC_NETWORK=(--timeout=300 -e "${SSH_COMMAND}")
+FOLDER="applications/Asima OS Hub"
 
 upload=no
 case ${1:-} in
@@ -27,17 +50,201 @@ case ${1:-} in
     *) die "usage: packaging/upload-sourceforge [--upload]" ;;
 esac
 
-version=$(sed -n 's/^project(asimaos-hub VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)
+version=$(hub_version)
 [[ -n ${version} ]] || die "no VERSION in CMakeLists.txt"
-grep -q "<release version=\"${version}\"" io.github.asimaos.Hub.metainfo.xml ||
-    die "io.github.asimaos.Hub.metainfo.xml has no <release> for ${version}"
+grep -Fq "<release version=\"${version}\"" io.github.asimaos.Hub.metainfo.xml \
+    || die "io.github.asimaos.Hub.metainfo.xml has no <release> for ${version}"
 
+external=no
+if [[ -n ${ASIMAOS_HUB_RELEASE_DIR:-} ]]; then
+    external=yes
+    RELEASE_DIR=${ASIMAOS_HUB_RELEASE_DIR}
+    [[ ${RELEASE_DIR} == /* ]] || die "ASIMAOS_HUB_RELEASE_DIR must be an absolute path"
+    [[ -d ${RELEASE_DIR} ]] || die "ASIMAOS_HUB_RELEASE_DIR is not a directory: ${RELEASE_DIR}"
+else
+    RELEASE_DIR=${HUB_ROOT}/build
+fi
+
+# The known formats and their exact file names. A local build must have all four. An external
+# payload names the formats it contains in release.info, so a deliberately smaller payload is
+# explicit rather than silently missing a file.
+FORMAT_FILES=(
+    "flatpak:AsimaHub-x86_64.flatpak"
+    "appimage:AsimaHub-x86_64.AppImage"
+    "windows-exe:AsimaHub-Setup-x86_64.exe"
+    "windows-zip:AsimaHub-windows-x86_64.zip"
+)
+declare -A FORMAT_NAMES=(
+    [flatpak]=flatpak
+    [appimage]=appimage
+    [windows-exe]=windows
+    [windows-zip]=windows
+)
+formats=()
 files=()
-for f in "${BUILDS[@]}"; do [[ -f ${f} ]] && files+=("${f}"); done
-(( ${#files[@]} > 0 )) || die "no builds in build/ (packaging/flatpak.sh and packaging/appimage.sh make them)"
+
+add_artifact() {
+    local format=${1} path=${2}
+    formats+=("${format}")
+    files+=("${path}")
+}
+
+declare -A release_info_values=()
+load_release_info() {
+    local path=${1} line key value field wanted
+    [[ -f ${path} ]] || die "external payload has no release.info: ${path}"
+    release_info_values=()
+    while IFS= read -r line || [[ -n ${line} ]]; do
+        [[ -z ${line} || ${line} == \#* ]] && continue
+        [[ ${line} == *=* ]] || die "external payload's release.info has an invalid line: ${line}"
+        key=${line%%=*}
+        value=${line#*=}
+        [[ ${key} =~ ^[a-z][a-z_]*$ ]] \
+            || die "external payload's release.info has an invalid field name: ${key}"
+        [[ -z ${release_info_values[${key}]+present} ]] \
+            || die "external payload's release.info has a duplicate field: ${key}"
+        release_info_values[${key}]=${value}
+    done < "${path}"
+    local required=(version formats verification source_id)
+    for field in "${required[@]}"; do
+        [[ -n ${release_info_values[${field}]+present} ]] \
+            || die "external payload's release.info has no ${field}"
+    done
+    for field in "${!release_info_values[@]}"; do
+        local known=no
+        for wanted in "${required[@]}"; do
+            [[ ${field} == "${wanted}" ]] && known=yes
+        done
+        [[ ${known} == yes ]] || die "external payload's release.info has an unknown field: ${field}"
+    done
+}
+
+if [[ ${external} == yes ]]; then
+    load_release_info "${RELEASE_DIR}/release.info"
+    payload_version=${release_info_values[version]}
+    verification=${release_info_values[verification]}
+    payload_source_id=${release_info_values[source_id]}
+    payload_formats=${release_info_values[formats]}
+    [[ ${payload_version} == "${version}" ]] \
+        || die "external payload is Hub ${payload_version:-unknown}, not ${version}"
+    case ${verification} in
+        hashes-only)
+            case ${ASIMAOS_HUB_REQUIRE_SOURCE_ID:-0} in
+                0) ;;
+                1) die "external payload has no recorded source identity and ASIMAOS_HUB_REQUIRE_SOURCE_ID=1" ;;
+                *) die "ASIMAOS_HUB_REQUIRE_SOURCE_ID is 0 or 1" ;;
+            esac
+            [[ ${payload_source_id} == unavailable ]] \
+                || die "external payload's source_id must say unavailable when verification is hashes-only"
+            say "source identity: not recorded; the payload's SHA-256 hashes were verified"
+            ;;
+        source-id)
+            [[ ${payload_source_id} =~ ^[0-9a-f]{64}$ ]] \
+                || die "external payload's source_id is not a SHA-256 digest"
+            current_source_id=$(hub_source_identity)
+            [[ ${payload_source_id} == "${current_source_id}" ]] \
+                || die "external payload was built from a different Hub source"
+            say "source identity: ${current_source_id}"
+            ;;
+        *) die "external payload has an unknown verification mode: ${verification:-missing}" ;;
+    esac
+    [[ -n ${payload_formats} ]] || die "external payload's release.info has no formats"
+    IFS=',' read -r -a wanted_formats <<< "${payload_formats}"
+    declare -A seen_formats=()
+    for format in "${wanted_formats[@]}"; do
+        [[ -z ${seen_formats[${format}]+present} ]] \
+            || die "external payload names a format more than once: ${format}"
+        seen_formats[${format}]=yes
+        name=""
+        for pair in "${FORMAT_FILES[@]}"; do
+            [[ ${pair%%:*} == "${format}" ]] && name=${pair#*:}
+        done
+        [[ -n ${name} ]] || die "external payload names an unknown format: ${format}"
+        path=${RELEASE_DIR}/${name}
+        [[ -f ${path} ]] || die "external payload is missing ${name}"
+        add_artifact "${format}" "${path}"
+    done
+    sums=${RELEASE_DIR}/SHA256SUMS
+    [[ -f ${sums} ]] || die "external payload has no SHA256SUMS"
+    # The checksum list must name every payload artefact exactly once, with no path, extra entry
+    # or duplicate standing in for a missing artefact.
+    python3 -I - "${sums}" "${files[@]}" <<'PY' || die "external payload's SHA256SUMS is invalid"
+import hashlib
+import re
+import sys
+from pathlib import Path
+
+sums = Path(sys.argv[1])
+paths = [Path(value) for value in sys.argv[2:]]
+listed = {}
+for number, line in enumerate(sums.read_text(encoding="utf-8").splitlines(), 1):
+    digest, separator, name = line.partition("  ")
+    if not separator or not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
+        raise SystemExit(f"{sums}:{number}: invalid SHA-256 entry")
+    if not name or "/" in name or name in {".", ".."} or name.startswith("."):
+        raise SystemExit(f"{sums}:{number}: unsafe file name {name!r}")
+    if name in listed:
+        raise SystemExit(f"{sums}:{number}: {name} appears more than once")
+    listed[name] = digest.lower()
+expected = {path.name: path for path in paths}
+if set(listed) != set(expected):
+    missing = sorted(set(expected) - set(listed))
+    extra = sorted(set(listed) - set(expected))
+    raise SystemExit(f"{sums}: missing {missing}, unexpected {extra}")
+for name, path in expected.items():
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        while chunk := source.read(8 << 20):
+            digest.update(chunk)
+    if digest.hexdigest() != listed[name]:
+        raise SystemExit(f"{path}: its SHA-256 does not match {sums}")
+PY
+else
+    for pair in "${FORMAT_FILES[@]}"; do
+        format=${pair%%:*}
+        name=${pair#*:}
+        path=${RELEASE_DIR}/${FORMAT_NAMES[${format}]}/${name}
+        [[ -f ${path} ]] || die "missing ${path} (run the matching packaging script)"
+        add_artifact "${format}" "${path}"
+    done
+fi
+
+# Every local format's build manifest binds the exact version, source identity and artefact bytes to
+# the file. An external payload has no such historical manifest; release.info says so explicitly.
+if [[ ${external} == no ]]; then
+    source_id=$(hub_source_identity)
+    for index in "${!formats[@]}"; do
+        format=${formats[${index}]}
+        path=${files[${index}]}
+        name=$(basename "${path}")
+        manifest=${RELEASE_DIR}/${FORMAT_NAMES[${format}]}/build-manifest.info
+        [[ -f ${manifest} ]] || die "missing ${manifest}; rebuild ${FORMAT_NAMES[${format}]} with its packaging script"
+        built_version=$(hub_manifest_value "${manifest}" version)
+        built_source_id=$(hub_manifest_value "${manifest}" source_id)
+        [[ ${built_version} == "${version}" ]] \
+            || die "${manifest} is from Hub ${built_version}, not ${version}; rebuild it"
+        [[ ${built_source_id} == "${source_id}" ]] \
+            || die "${manifest} is from source ${built_source_id}, not ${source_id}; rebuild it"
+        found=no
+        manifest_rows=$(hub_manifest_artifacts "${manifest}") \
+            || die "${manifest} has an invalid artefact list"
+        while IFS=$'\t' read -r artifact size digest; do
+            [[ ${artifact} == "${name}" ]] || continue
+            [[ ${size} == "$(stat -c %s "${path}")" ]] \
+                || die "${manifest} has the wrong size for ${name}"
+            [[ ${digest} == "$(sha256sum "${path}" | cut -d' ' -f1)" ]] \
+                || die "${manifest} has the wrong SHA-256 for ${name}"
+            found=yes
+        done <<< "${manifest_rows}"
+        [[ ${found} == yes ]] || die "${manifest} does not describe ${name}"
+    done
+fi
 
 ROOT="${USER_NAME}@frs.sourceforge.net:/home/frs/project/${PROJECT}/"
 say "Asima Hub ${version} → ${ROOT}${FOLDER}/${version}/"
+if [[ ${external} == no ]]; then
+    say "source identity: ${source_id}"
+fi
 for f in "${files[@]}"; do
     printf '  %-28s %8s  built %s\n' "$(basename "${f}")" "$(numfmt --to=iec --suffix=B "$(stat -c %s "${f}")")" \
         "$(date -r "${f}" '+%Y-%m-%d %H:%M')"
@@ -51,16 +258,77 @@ if [[ ${upload} != yes ]]; then
     exit 0
 fi
 
+# Only one SourceForge transfer may run on this machine at a time. The lock is held until this
+# script ends, including every rsync call.
+command -v flock >/dev/null 2>&1 || die "flock is not installed"
+lock_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+[[ -d ${lock_dir} && -w ${lock_dir} ]] || die "no writable runtime directory for the transfer lock: ${lock_dir}"
+exec 9>"${lock_dir}/asimaos-sourceforge.lock"
+flock -n 9 || die "another SourceForge transfer is already running"
+
+# A Hub version names one set of bytes. If the permanent folder already exists, inspect it before
+# sending anything. A missing folder is the normal first upload; a connection error is not.
+set +e
+remote_listing=$(rsync -a --list-only "${RSYNC_NETWORK[@]}" "${ROOT}${FOLDER}/${version}/" 2>&1)
+remote_rc=$?
+set -e
+remote_names=()
+if (( remote_rc == 23 )) && [[ ${remote_listing} == *change_dir* ]]; then
+    :
+elif (( remote_rc != 0 )); then
+    die "could not list the existing Hub ${version} folder: ${remote_listing}"
+else
+    while IFS= read -r remote_name; do
+        remote_name=${remote_name%/}
+        [[ -n ${remote_name} && ${remote_name} != . ]] && remote_names+=("${remote_name}")
+    done < <(printf '%s\n' "${remote_listing}" | awk 'NF { print $NF }')
+fi
+for remote_name in "${remote_names[@]}"; do
+    [[ ${remote_name} == .rsync-partial ]] && continue
+    expected_name=no
+    for local_path in "${files[@]}" SHA256SUMS; do
+        [[ ${remote_name} == "$(basename "${local_path}")" ]] && expected_name=yes
+    done
+    [[ ${expected_name} == yes ]] || die "SourceForge's Hub ${version} folder contains an unexpected file: ${remote_name}"
+done
+if (( ${#remote_names[@]} > 0 )); then
+    existing_changes=$(rsync -avncL --checksum --out-format='%i %n' \
+        "${RSYNC_NETWORK[@]}" "${STAGE}/${FOLDER}/${version}/" "${ROOT}${FOLDER}/${version}/" \
+        | awk 'substr($0,1,1) ~ /^[<>ch.]$/ && substr($0,2,1) ~ /^[fdLST]$/ \
+               && substr($0,3,1) == "c" { print }')
+    if [[ -n ${existing_changes} ]]; then
+        die "SourceForge already has different bytes for Hub ${version}; use a new Hub version"
+    fi
+fi
+
 # The files go up as applications/Asima OS Hub/VERSION/… from a staging folder, sent from its top
 # part, so rsync makes every folder of the path on SourceForge when it doesn't exist yet, and the
-# spaces stay on this side (-L sends the files the links point to; --partial: a cut connection goes
-# on where it stopped when run again).
+# spaces stay on this side. -L sends the files the links point to. --delay-updates keeps a complete
+# file under its name until its replacement is whole; --partial-dir keeps an interrupted transfer
+# out of the public folder.
 STAGE=$(mktemp -d)
 trap 'rm -rf "${STAGE}"' EXIT
 dest="${STAGE}/${FOLDER}/${version}"
 mkdir -p "${dest}"
-for f in "${files[@]}"; do ln -s "${PWD}/${f}" "${dest}/$(basename "${f}")"; done
+for f in "${files[@]}"; do ln -s "$(readlink -f "${f}")" "${dest}/$(basename "${f}")"; done
 (cd "${dest}" && sha256sum -- "${files[@]##*/}" > SHA256SUMS)
 cat "${dest}/SHA256SUMS"
-rsync -avL --partial --progress --chmod=D755,F644 -e ssh "${STAGE}/${FOLDER%%/*}" "${ROOT}"
+rsync -avL --checksum --partial-dir=.rsync-partial --delay-updates --progress --protect-args \
+    --chmod=D755,F644 "${RSYNC_NETWORK[@]}" "${STAGE}/${FOLDER%%/*}" "${ROOT}"
+# Read the uploaded version folder back and compare the bytes. A successful transfer alone does
+# not prove that SourceForge exposed every complete artefact under its public name.
+remote_changes=$(rsync -avncL --checksum --delete --exclude=.rsync-partial \
+    --out-format='%i %n' "${RSYNC_NETWORK[@]}" "${STAGE}/${FOLDER}/${version}/" \
+    "${ROOT}${FOLDER}/${version}/" \
+    | awk 'substr($0,1,1) ~ /^[<>ch.]$/ && substr($0,2,1) ~ /^[fdLST]$/ { print } \
+           /^\*deleting[[:space:]]/ { print }')
+if [[ -n ${remote_changes} ]]; then
+    say "the remote Hub folder still differs from the checked files:"
+    printf '%s\n' "${remote_changes}" >&2
+    exit 1
+fi
+# The product README is separate from the build files, so a new Hub version does not need to change
+# it. It is still sent every time, so the folder always has the current explanation.
+rsync -av --protect-args --chmod=F644 "${RSYNC_NETWORK[@]}" \
+    "${PWD}/packaging/sourceforge-README.md" "${ROOT}${FOLDER}/README.md"
 say "done"

@@ -8,6 +8,8 @@
 #   packaging/windows.sh
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
+HUB_ROOT=${PWD}
+source packaging/common.sh
 OUT=build/windows
 if [[ ${1:-} != --inside ]]; then
     HASH=$(sha256sum packaging/windows.Containerfile | cut -c1-8)
@@ -21,7 +23,9 @@ if [[ ${1:-} != --inside ]]; then
     # One compile job per 1.5 GB of free memory, at most one per core (as build.sh); ASIMAOS_JOBS=N overrides it.
     free_kb=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
     jobs=$(( free_kb / 1572864 )); (( jobs < 1 )) && jobs=1; (( jobs > $(nproc) )) && jobs=$(nproc)
-    exec podman run --rm -e CMAKE_BUILD_PARALLEL_LEVEL="${ASIMAOS_JOBS:-${jobs}}" "${mounts[@]}" -w /work/asimaos-hub \
+    source_id=$(hub_source_identity)
+    exec podman run --rm -e CMAKE_BUILD_PARALLEL_LEVEL="${ASIMAOS_JOBS:-${jobs}}" \
+        -e ASIMAOS_HUB_SOURCE_ID="${source_id}" "${mounts[@]}" -w /work/asimaos-hub \
         "${IMAGE}" bash packaging/windows.sh --inside
 fi
 
@@ -84,4 +88,5 @@ cp LICENSE "${APP}/LICENSE.txt"
 makensis -V2 -DVERSION="${VERSION}" -DSRC="$(readlink -f "${APP}")" -DOUTFILE="$(readlink -f "${OUT}")/AsimaHub-Setup-x86_64.exe" \
     packaging/windows.nsi
 (cd "${OUT}" && sha256sum AsimaHub-Setup-x86_64.exe AsimaHub-windows-x86_64.zip > SHA256SUMS)
+write_build_manifest windows "${OUT}" AsimaHub-Setup-x86_64.exe AsimaHub-windows-x86_64.zip
 ls -la "${OUT}"/*.exe "${OUT}"/*.zip

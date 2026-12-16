@@ -68,6 +68,14 @@ QString feedProductId(const QJsonObject &release)
     return product.isEmpty() ? kMain : product;
 }
 
+// The release's own name ("Stable 1.12.1"), with the edition's name for older feeds that do not
+// carry one.
+QString releaseName(const QJsonObject &release)
+{
+    const QString name = release.value(QStringLiteral("name")).toString().trimmed();
+    return name.isEmpty() ? HubEngine::editionName(feedProductId(release)) : name;
+}
+
 // A release the person is offered: a real version number, and stable unless test versions are on.
 bool offered(const QJsonObject &release, bool testVersions)
 {
@@ -421,7 +429,7 @@ void HubEngine::applyFeed(const QJsonObject &feed)
     for (const QJsonObject &r : list) {
         m_releases.append(QVariantMap{
             {"version", r.value("version").toString()},
-            {"name", editionName(feedProductId(r))},
+            {"name", releaseName(r)},
             {"product", feedProductId(r)},
             {"productId", feedProductId(r)},
             {"date", niceDate(r.value("date").toString())},
@@ -447,7 +455,7 @@ void HubEngine::applyFeed(const QJsonObject &feed)
         const QVariantMap update = fileEntry(r.value("update").toObject());
         m_latest = QVariantMap{
             {"version", version},
-            {"name", editionName(m_edition)},
+            {"name", releaseName(r)},
             {"product", feedProductId(r)},
             {"productId", feedProductId(r)},
             {"channel", r.value("channel").toString()},
@@ -715,7 +723,12 @@ QVariantMap HubEngine::releaseOfIso(const QString &sha256) const
         if (iso.isEmpty() || iso.value("sha256").toString() != sha)
             continue;
         const QString version = r.value("version").toString();
-        return {{"edition", edition}, {"version", version}, {"name", QStringLiteral("%1 %2").arg(editionName(edition), version)},
+        const QString feedName = r.value("name").toString().trimmed();
+        // Older feeds have no release name. Keep the edition and version there; only a named
+        // release replaces the version with its own name.
+        const QString label = feedName.isEmpty() ? version : feedName;
+        return {{"edition", edition}, {"version", version},
+                {"name", QStringLiteral("%1 %2").arg(editionName(edition), label)},
                 {"test", r.value("channel").toString() != QLatin1String("stable")}, {"size", iso.value("size")}};
     }
     return {};

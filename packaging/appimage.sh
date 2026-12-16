@@ -6,6 +6,8 @@
 #   packaging/appimage.sh
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
+HUB_ROOT=${PWD}
+source packaging/common.sh
 OUT=build/appimage
 NAME=AsimaHub-x86_64.AppImage
 
@@ -18,7 +20,9 @@ if [[ ${1:-} != --inside ]]; then
         [[ -f ../asimaos/asimaos-shared/apps/ui/CMakeLists.txt ]] || { echo "appimage.sh: Asima UI not found (ui/ or ../asimaos/asimaos-shared/apps/ui)" >&2; exit 1; }
         mounts+=(-v "$(readlink -f ../asimaos/asimaos-shared/apps/ui):/work/asimaos/asimaos-shared/apps/ui:ro,z")
     fi
-    exec podman run --rm "${mounts[@]}" -w /work/asimaos-hub "${IMAGE}" bash packaging/appimage.sh --inside
+    source_id=$(hub_source_identity)
+    exec podman run --rm -e ASIMAOS_HUB_SOURCE_ID="${source_id}" "${mounts[@]}" \
+        -w /work/asimaos-hub "${IMAGE}" bash packaging/appimage.sh --inside
 fi
 
 # In the container.
@@ -45,4 +49,5 @@ linuxdeploy --appdir "${OUT}/AppDir" --plugin qt \
     --desktop-file "${OUT}/AppDir/usr/share/applications/io.github.asimaos.Hub.desktop" \
     --icon-file "${OUT}/AppDir/usr/share/icons/hicolor/scalable/apps/io.github.asimaos.Hub.svg"
 ARCH=x86_64 appimagetool --no-appstream --runtime-file /opt/runtime-x86_64 "${OUT}/AppDir" "${OUT}/${NAME}"
+write_build_manifest appimage "${OUT}" "${NAME}"
 sha256sum "${OUT}/${NAME}"

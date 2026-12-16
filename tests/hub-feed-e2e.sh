@@ -25,14 +25,14 @@ ISO_SUM=$(printf 'b%.0s' {1..64})
 cat > "$T/feed.json" <<EOF
 { "format": 2,
   "releases": [
-    { "version": "2026.12.01.1", "productId": "asimaos", "channel": "beta", "date": "2026-12-01", "notes": ["One"],
+    { "version": "2026.12.01.1", "productId": "asimaos", "channel": "beta", "date": "2026-12-01", "name": "Beta 1.13", "notes": ["One"],
       "update": { "url": "https://example.invalid/u.aosupd", "size": 10, "sha256": "$SUM" },
       "iso": { "url": "https://example.invalid/a.iso", "size": 20, "sha256": "$SUM" } },
-    { "version": "2026.11.30.1", "productId": "asimaos", "channel": "stable", "date": "2026-11-30", "notes": ["Stable"],
+    { "version": "2026.11.30.1", "productId": "asimaos", "channel": "stable", "date": "2026-11-30", "name": "Stable 1.12", "notes": ["Stable"],
       "update": { "url": "https://example.invalid/s.aosupd", "size": 10, "sha256": "$SUM",
                   "mirrors": ["https://mirror.invalid/s.aosupd", "http://plain.invalid/s.aosupd"] },
       "iso": { "url": "https://example.invalid/s.iso", "size": 20, "sha256": "$SUM" } },
-    { "version": "2026.11.18.1", "productId": "asimaos-lts", "channel": "beta", "date": "2026-11-18", "notes": ["Two"],
+    { "version": "2026.11.18.1", "productId": "asimaos-lts", "channel": "beta", "date": "2026-11-18", "name": "Beta 1.12", "notes": ["Two"],
       "iso": { "url": "https://example.invalid/lts.iso", "size": 30, "sha256": "$ISO_SUM" } },
     { "version": "not-a-version", "notes": ["ignored"] } ],
   "news": [ { "date": "2026-12-01", "title": "Out now", "text": "News.", "link": "https://example.invalid/n" },
@@ -46,21 +46,36 @@ sign "$T/feed.json"
 
 R=$(hub "$T/feed.json" --feed-key "$KEY")
 check "a feed signed with the feed key is read"                 '[[ $R == *"\"ok\":true"* ]]'
-check "…the newest stable release, its update file and its ISO" '[[ $R == *"\"latest\":\"2026.11.30.1\""* && $R == *"\"productId\":\"asimaos\""* && $R == *s.aosupd* && $R == *s.iso* && $R == *"\"test\":false"* ]]'
+check "…the newest stable release, its name, update file and ISO" '[[ $R == *"\"latest\":\"2026.11.30.1\""* && $R == *"\"name\":\"Stable 1.12\""* && $R == *"\"productId\":\"asimaos\""* && $R == *s.aosupd* && $R == *s.iso* && $R == *"\"test\":false"* ]]'
 check "…the update's https mirrors only"                        '[[ $R == *"\"mirrors\":\"https://mirror.invalid/s.aosupd\""* ]]'
 check "…only the valid stable releases and news"                '[[ $R == *"\"releases\":1"* && $R == *"\"news\":1"* ]]'
 R=$(hub "$T/feed.json" --feed-key "$KEY" --test-versions)
-check "with test versions: the newest Main release of any channel" '[[ $R == *"\"latest\":\"2026.12.01.1\""* && $R == *u.aosupd* && $R == *a.iso* && $R == *"\"test\":true"* && $R == *"\"releases\":2"* ]]'
+check "with test versions: the newest Main release of any channel" '[[ $R == *"\"latest\":\"2026.12.01.1\""* && $R == *"\"name\":\"Beta 1.13\""* && $R == *u.aosupd* && $R == *a.iso* && $R == *"\"test\":true"* && $R == *"\"releases\":2"* ]]'
 check "…a signed LTS release is not offered to Main"             '[[ $R != *"\"latest\":\"2026.11.18.1\""* ]]'
 R=$(hub "$T/feed.json" --feed-key "$KEY" --edition asimaos-lts)
 check "the Cosmic LTS edition: no stable LTS release, so none"   '[[ $R == *"\"ok\":true"* && $R == *"\"edition\":\"asimaos-lts\""* && $R == *"\"latest\":\"\""* && $R == *"\"releases\":0"* ]]'
 R=$(hub "$T/feed.json" --feed-key "$KEY" --edition asimaos-lts --test-versions)
-check "…with test versions: the LTS release, and only it"       '[[ $R == *"\"latest\":\"2026.11.18.1\""* && $R == *"\"productId\":\"asimaos-lts\""* && $R == *"\"releases\":1"* ]]'
+check "…with test versions: the LTS release, and only it"       '[[ $R == *"\"latest\":\"2026.11.18.1\""* && $R == *"\"name\":\"Beta 1.12\""* && $R == *"\"productId\":\"asimaos-lts\""* && $R == *"\"releases\":1"* ]]'
 check "…both editions' newest versions are known"               '[[ $R == *"\"newest-asimaos\":\"2026.12.01.1\""* && $R == *"\"newest-asimaos-lts\":\"2026.11.18.1\""* ]]'
 R=$(hub "$T/feed.json" --feed-key "$KEY" --edition something-else)
 check "an unknown edition keeps Asima OS"                       '[[ $R == *"\"edition\":\"asimaos\""* && $R == *"\"latest\":\"2026.11.30.1\""* ]]'
 R=$(hub "$T/feed.json" --feed-key "$KEY" --iso-sha256 "$ISO_SUM")
-check "an ISO from elsewhere matches its release by SHA-256"     '[[ $R == *"\"isoMatch\":\"Asima OS Cosmic LTS 2026.11.18.1\""* ]]'
+check "an ISO from elsewhere matches its named release by SHA-256" '[[ $R == *"\"isoMatch\":\"Asima OS Cosmic LTS Beta 1.12\""* ]]'
+python3 - "$T/feed.json" "$T/feed-old-name.json" <<'PY'
+import json
+import sys
+source, target = sys.argv[1:]
+with open(source, encoding="utf-8") as f:
+    feed = json.load(f)
+for release in feed["releases"]:
+    if release.get("productId") == "asimaos-lts":
+        release.pop("name", None)
+with open(target, "w", encoding="utf-8") as f:
+    json.dump(feed, f)
+PY
+sign "$T/feed-old-name.json"
+R=$(hub "$T/feed-old-name.json" --feed-key "$KEY" --iso-sha256 "$ISO_SUM")
+check "an older feed without a release name keeps the edition and version" '[[ $R == *"\"isoMatch\":\"Asima OS Cosmic LTS 2026.11.18.1\""* ]]'
 R=$(hub "$T/feed.json" --feed-key "$KEY" --iso-sha256 "$(printf 'c%.0s' {1..64})")
 check "…an ISO the feed doesn't list matches nothing"           '[[ $R == *"\"isoMatch\":\"\""* ]]'
 

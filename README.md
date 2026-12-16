@@ -58,7 +58,8 @@ instead (the tests; without it nothing is written).
 **An ISO from elsewhere** (the website, SourceForge, a mirror) is written only when it is one the
 signed feed lists: the Hub works out its SHA-256 in the background (with a Stop button) and looks
 for it among every ISO in the feed, of both editions and every channel. A match is offered under its
-name ("Asima OS Cosmic LTS 2026.12.10.1"); anything else is refused with the reason. Inside the
+edition and release name ("Asima OS Cosmic LTS Stable 1.12.1"); anything else is refused with the
+reason. Inside the
 Flatpak the file comes through the file chooser (the document portal), so the sandbox opens no
 folder for it.
 
@@ -80,12 +81,12 @@ the feed's SHA-256, and Asima Updater checks an update's release signature again
 
 ```json
 { "format": 2,
-  "releases": [ { "version": "2026.12.02.1", "productId": "asimaos", "channel": "stable", "date": "2026-12-02", "notes": ["…"],
-                  "update": { "url": "https://…/asimaos-2026.12.02.1-x86_64.aosupd", "size": 3628478536, "sha256": "…",
-                              "mirrors": ["https://…/asimaos-2026.12.02.1-x86_64.aosupd"] },
-                  "iso":    { "url": "https://…/asimaos-2026.12.02.1-x86_64.iso", "size": 4787247104, "sha256": "…",
-                              "mirrors": ["https://…/asimaos-2026.12.02.1-x86_64.iso"] } } ],
-  "news":   [ { "date": "2026-12-02", "title": "…", "text": "…", "link": "https://…" } ] }
+  "releases": [ { "version": "2026.12.15.1", "productId": "asimaos", "channel": "stable", "date": "2026-12-15", "name": "Stable 1.12", "notes": ["…"],
+                  "update": { "url": "https://downloads.sourceforge.net/project/asima-os/main/stable/latest/asimaos-x86_64.aosupd", "size": 3463942216, "sha256": "…",
+                              "mirrors": ["https://archive.org/download/asimaos-main-stable/asimaos-x86_64.aosupd"] },
+                  "iso":    { "url": "https://downloads.sourceforge.net/project/asima-os/main/stable/latest/asimaos-x86_64.iso", "size": 4621873152, "sha256": "…",
+                              "mirrors": ["https://archive.org/download/asimaos-main-stable/asimaos-x86_64.iso"] } } ],
+  "news":   [ { "date": "2026-12-15", "title": "…", "text": "…", "link": "https://…" } ] }
 ```
 
 `productId` is the edition: `asimaos` or `asimaos-lts` (a release without one is Asima OS's, as in
@@ -121,21 +122,30 @@ The feed key's public half is in `src/feedcheck.h`; a fork with its own feed put
 
 ## Releasing
 
-Until Asima Hub is on Flathub, its Flatpak is a bundle attached to a GitHub Release here, next to
-the AppImage; "Get Asima Hub" in Asima OS Manager downloads the newest Flatpak.
+Until Asima Hub is on Flathub, its Flatpak, AppImage and Windows installer are attached to a GitHub
+Release here. "Get Asima Hub" in the read-only Asima OS apps asks Asima App Center, whose sources
+can change.
 
 1. Raise `VERSION` in `CMakeLists.txt` and add a `<release>` to `io.github.asimaos.Hub.metainfo.xml`.
 2. `packaging/flatpak.sh` builds `build/flatpak/AsimaHub-x86_64.flatpak` (flatpak-builder, or
    Flathub's `org.flatpak.Builder` when the host has none; the KDE runtime comes from Flathub).
    `packaging/appimage.sh` builds `build/appimage/AsimaHub-x86_64.AppImage` in a Podman container
    (`packaging/appimage.Containerfile`: Ubuntu 22.04, the Qt Company's Qt, pinned AppImage tools).
-3. Make a release with the tag `v<version>` and both files attached, as a normal release (not a
-   pre-release), so that `releases/latest/download/AsimaHub-x86_64.flatpak` and
-   `…/AsimaHub-x86_64.AppImage` point at them.
+   `packaging/windows.sh` builds `build/windows/AsimaHub-Setup-x86_64.exe` and
+   `build/windows/AsimaHub-windows-x86_64.zip` in a Podman container.
+3. Make a release with the tag `v<version>` and all four files attached, as a normal release (not
+   a pre-release), so that `releases/latest/download/AsimaHub-x86_64.flatpak`,
+   `…/AsimaHub-x86_64.AppImage`, `…/AsimaHub-Setup-x86_64.exe` and
+   `…/AsimaHub-windows-x86_64.zip` point at them.
 4. `packaging/upload-sourceforge --upload` puts the same files, with a `SHA256SUMS` file, on
-   SourceForge too, in Files → `applications/Asima OS Hub/<version>/` (without `--upload` it only
-   lists what would go up; SSH asks for the SourceForge account's password).
-5. Neither updates itself: say in the news that a new version is out.
+   SourceForge too, in Files → `applications/Asima OS Hub/<version>/`. It also sends
+   `packaging/sourceforge-README.md` as that product folder's README. Without `--upload` it only
+   lists what would go up. It uses `~/.ssh/id_ed25519_sourceforge` when that key is present. Each
+   packaging script records the Hub version and source identity it built; the uploader refuses files
+   left over from an older version or source identity. A cleaned workspace can point
+   `ASIMAOS_HUB_RELEASE_DIR` at a finished payload. Its `release.info` must say plainly when the
+   payload's hashes are verified but its exact source identity was not recorded.
+5. Say in the news that a new version is out.
 
 ## Credits
 
