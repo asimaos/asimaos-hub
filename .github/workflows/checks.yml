@@ -16,7 +16,7 @@ jobs:
     steps:
       - name: Packages
         run: >-
-          pacman -Syu --noconfirm --needed git gcc cmake ninja pkgconf openssl
+          pacman -Syu --noconfirm --needed git gcc cmake ninja pkgconf openssl python3
           qt6-base qt6-declarative qt6-svg qt6-tools breeze-icons noto-fonts xorg-server-xvfb xorg-xauth mesa
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
