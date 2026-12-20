@@ -1,0 +1,27 @@
+# Asima Hub: it builds and its end-to-end tests pass, in an Arch Linux container with Qt 6 and
+# OpenSSL (the Flatpak itself is built by hand for a release).
+name: Checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build and tests
+    runs-on: ubuntu-24.04
+    container: docker.io/archlinux/archlinux:base
+    steps:
+      - name: Packages
+        run: >-
+          pacman -Syu --noconfirm --needed git gcc cmake ninja pkgconf openssl
+          qt6-base qt6-declarative qt6-svg qt6-tools breeze-icons noto-fonts xorg-server-xvfb xorg-xauth mesa
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build
+      - name: End-to-end tests (feed checks, PC check, USB writing)
+        run: bash tests/hub-feed-e2e.sh build/asimaos-hub && bash tests/hub-get-e2e.sh build/asimaos-hub

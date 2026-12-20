@@ -81,12 +81,12 @@ the feed's SHA-256, and Asima Updater checks an update's release signature again
 
 ```json
 { "format": 2,
-  "releases": [ { "version": "2026.12.15.1", "productId": "asimaos", "channel": "stable", "date": "2026-12-15", "name": "Stable 1.12", "notes": ["…"],
-                  "update": { "url": "https://downloads.sourceforge.net/project/asima-os/main/stable/latest/asimaos-x86_64.aosupd", "size": 3463942216, "sha256": "…",
+  "releases": [ { "version": "2026.12.20.1", "productId": "asimaos", "channel": "stable", "date": "2026-12-20", "name": "Stable 1.12", "notes": ["…"],
+                  "update": { "url": "https://downloads.sourceforge.net/project/asima-os/main/stable/latest/asimaos-x86_64.aosupd", "size": 3463950408, "sha256": "…",
                               "mirrors": ["https://archive.org/download/asimaos-main-stable/asimaos-x86_64.aosupd"] },
-                  "iso":    { "url": "https://downloads.sourceforge.net/project/asima-os/main/stable/latest/asimaos-x86_64.iso", "size": 4621873152, "sha256": "…",
+                  "iso":    { "url": "https://downloads.sourceforge.net/project/asima-os/main/stable/latest/asimaos-x86_64.iso", "size": 4621869056, "sha256": "…",
                               "mirrors": ["https://archive.org/download/asimaos-main-stable/asimaos-x86_64.iso"] } } ],
-  "news":   [ { "date": "2026-12-15", "title": "…", "text": "…", "link": "https://…" } ] }
+  "news":   [ { "date": "2026-12-20", "title": "…", "text": "…", "link": "https://…" } ] }
 ```
 
 `productId` is the edition: `asimaos` or `asimaos-lts` (a release without one is Asima OS's, as in
