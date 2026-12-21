@@ -26,7 +26,7 @@ on Download (with Asima OS). Every feature is there on both.
 | Runs on | As | Updates itself | Status |
 | --- | --- | --- | --- |
 | Asima OS and other Linux | Flatpak: Flathub first, an Asima Flatpak repository as the fallback | Through Flatpak; the trial bundle doesn't, so it is downloaded again | Built: a trial bundle on GitHub Releases; Flathub later |
-| Other Linux | AppImage (Linux from 2022 on: glibc 2.35 or newer), with Qt, OpenSSL and the Breeze icons inside | No: downloaded again when the news says a new one is out | Built: on GitHub Releases and SourceForge |
+| Other Linux | AppImage (Linux from 2022 on: glibc 2.35 or newer), with Qt, OpenSSL and the Breeze icons inside | No: downloaded again when the news says a new one is out | Built: on GitHub Releases (SourceForge mirror pending) |
 | Other Linux | Snap | Through the Snap Store | Later |
 | Windows 10 and 11 | An installer (`AsimaHub-Setup-x86_64.exe`) and a zip, cross-compiled with Fedora's MinGW Qt 6 (`packaging/windows.sh`) | No: downloaded again when the news says a new one is out | Built, not yet tried on Windows; not code-signed yet (SmartScreen warns) |
 
@@ -138,7 +138,10 @@ can change.
    `…/AsimaHub-x86_64.AppImage`, `…/AsimaHub-Setup-x86_64.exe` and
    `…/AsimaHub-windows-x86_64.zip` point at them.
 4. `packaging/upload-sourceforge --upload` puts the same files, with a `SHA256SUMS` file, on
-   SourceForge too, in Files → `applications/Asima OS Hub/<version>/`. It also sends
+   SourceForge too, in Files → `applications/Asima OS Hub/<version>/`. Add `--wait` to keep checking
+   (every `SF_RETRY_SECONDS`, default 300) while SourceForge's File Release System is unavailable,
+   then upload when it returns; nothing is sent while the SSH endpoint closes before its banner.
+   It also sends
    `packaging/sourceforge-README.md` as that product folder's README. Without `--upload` it only
    lists what would go up. It uses `~/.ssh/id_ed25519_sourceforge` when that key is present. Each
    packaging script records the Hub version and source identity it built; the uploader refuses files

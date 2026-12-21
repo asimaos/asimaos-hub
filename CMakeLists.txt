@@ -5,7 +5,7 @@
 cmake_minimum_required(VERSION 3.24)
 # The Asima OS apps' version (Stable 1.12, asimaos-official's 1 Dec 2026 document); .1: the Hub's own
 # release within it (D75: the same pages on every computer).
-project(asimaos-hub VERSION 1.12.1 LANGUAGES CXX)
+project(asimaos-hub VERSION 1.12.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

@@ -56,7 +56,14 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="1.12.1" date="2026-12-15">
+    <release version="1.12.2" date="2026-12-21">
+      <description>
+        <p>A small update: the release metadata carries the correct date, and the SourceForge
+        uploader reports SourceForge's File Release System outages clearly and can wait for the
+        service to return before uploading.</p>
+      </description>
+    </release>
+    <release version="1.12.1" date="2026-12-20">
       <description>
         <p>The same on every computer: Download, USB stick and Updates, for both editions, Asima OS
         and Asima OS Cosmic LTS. The USB stick page also writes an ISO you downloaded elsewhere,
