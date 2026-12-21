@@ -7,7 +7,7 @@ stick and the system's updates; [README.md](README.md) says what it does and how
   end-to-end tests, `./build.sh screenshots` renders every screen, light and dark. A change to a
   screen is checked from its screenshots.
 - **Asima UI** (`ui/`) is shared with the Asima OS apps and comes from the
-  [asimaos](https://github.com/asimaos/asimaos) repository (`apps/ui`): change it there.
+  [asimaos](https://github.com/asimaos/asimaos) repository (`asimaos-shared/apps/ui`): change it there.
 - **The rules** are Asima OS's: plain words, British spelling, honest about limits, secrets never on
   a command line. See its [CONTRIBUTING.md](https://github.com/asimaos/asimaos/blob/main/CONTRIBUTING.md).
 - This repository is published from the maintainer's private working repository, so a pull request

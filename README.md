@@ -25,14 +25,18 @@ on Download (with Asima OS). Every feature is there on both.
 
 | Runs on | As | Updates itself | Status |
 | --- | --- | --- | --- |
-| Asima OS and other Linux | Flatpak: Flathub first, an Asima Flatpak repository as the fallback | Through Flatpak; the trial bundle doesn't, so it is downloaded again | Built: a trial bundle on GitHub Releases; Flathub later |
+| Asima OS and other Linux | Flatpak: Flathub first, an Asima Flatpak repository as the fallback | Through Flatpak; the trial bundle doesn't, so it is downloaded again | Built: trial bundle on GitHub Releases; Flathub later |
 | Other Linux | AppImage (Linux from 2022 on: glibc 2.35 or newer), with Qt, OpenSSL and the Breeze icons inside | No: downloaded again when the news says a new one is out | Built: on GitHub Releases (SourceForge mirror pending) |
-| Other Linux | Snap | Through the Snap Store | Later |
-| Windows 10 and 11 | An installer (`AsimaHub-Setup-x86_64.exe`) and a zip, cross-compiled with Fedora's MinGW Qt 6 (`packaging/windows.sh`) | No: downloaded again when the news says a new one is out | Built, not yet tried on Windows; not code-signed yet (SmartScreen warns) |
+| Windows 10 and 11 | Installer (`AsimaHub-Setup-x86_64.exe`) and portable zip (`AsimaHub-windows-x86_64.zip`), cross-compiled with Fedora's MinGW Qt 6 (`packaging/windows.sh`) | No: downloaded again when the news says a new one is out | Built; not yet tried on Windows; not code-signed yet (SmartScreen warns) |
+| Linux with the Snap Store | Snap | Through the Snap Store | Later |
 
 The Hub's own files are attached to this repository's GitHub Releases; `releases/latest/download/<file>`
 always gives the newest. On Asima OS, "Get Asima Hub" in Asima OS Manager asks Asima App Center,
 which downloads it from there (App Center is the one system app whose online addresses can change).
+
+**Current version:** `1.12.2`, released on GitHub Releases with the Flatpak, AppImage, Windows
+installer and Windows portable archive. The SourceForge mirror is pending while SourceForge's File
+Release System is unavailable.
 
 **"What you'll get on this PC" never refuses anyone.** It reads `/sys` and `/proc` as the
 installer does and, like the installer, switches features off and says why: no TPM 2.0 means the
@@ -117,7 +121,7 @@ packaging/windows.sh       # Windows: build/windows/AsimaHub-Setup-x86_64.exe an
 packaging/flatpak.sh       # the Flatpak bundle: build/flatpak/AsimaHub-x86_64.flatpak (--install to try it)
 ```
 
-Asima UI comes from `ui/` (a copy of the OS's `apps/ui`, updated with every release of the Hub).
+Asima UI comes from `ui/` (a copy of the OS's `asimaos-shared/apps/ui`, updated with every release of the Hub).
 The feed key's public half is in `src/feedcheck.h`; a fork with its own feed puts its own there.
 
 ## Releasing
