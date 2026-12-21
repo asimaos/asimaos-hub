@@ -11,6 +11,13 @@
 #
 #   packaging/upload-sourceforge            list what would go up
 #   packaging/upload-sourceforge --upload   upload it
+#   packaging/upload-sourceforge --upload --wait
+#       wait for SourceForge's SSH service, checking every SF_RETRY_SECONDS (default 300), then upload
+#
+# Before sending anything with --upload, the tool checks that SourceForge's SSH endpoint answers
+# with its banner. SourceForge's File Release System (SSH/SFTP/rsync) can be down service-wide
+# (it was from 14 December 2026); then nothing is sent and the tool says so. A connection cut
+# during the transfer is resumed by running the same command again.
 #
 # A cleaned workspace can keep a finished payload outside the repository:
 #   ASIMAOS_HUB_RELEASE_DIR=/absolute/path packaging/upload-sourceforge
@@ -36,19 +43,43 @@ if [[ ${SF_KEY} == *'"'* || ${SF_KEY} == *'$'* || ${SF_KEY} == *'`'* || \
       ${SF_KEY} == *'\\'* || ${SF_KEY} == *$'\n'* || ${SF_KEY} == *$'\r'* ]]; then
     die "SF_KEY contains a character that cannot be quoted safely for rsync"
 fi
-SSH_COMMAND="ssh -o ConnectTimeout=30 -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ControlMaster=auto -o ControlPath=/tmp/asimaos-hub-sourceforge-%C -o ControlPersist=300"
+SSH_COMMAND="ssh -o ConnectTimeout=30 -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o StrictHostKeyChecking=accept-new -o ControlMaster=auto -o ControlPath=/tmp/asimaos-hub-sourceforge-%C -o ControlPersist=300"
 if [[ -f ${SF_KEY} ]]; then
     SSH_COMMAND+=" -i \"${SF_KEY}\" -o IdentitiesOnly=yes"
 fi
 RSYNC_NETWORK=(--timeout=300 -e "${SSH_COMMAND}")
+SF_RETRY_SECONDS=${SF_RETRY_SECONDS:-300}
+[[ ${SF_RETRY_SECONDS} =~ ^[1-9][0-9]*$ ]] \
+    || die "SF_RETRY_SECONDS must be a positive whole number of seconds"
 FOLDER="applications/Asima OS Hub"
 
-upload=no
-case ${1:-} in
-    "") ;;
-    --upload) upload=yes ;;
-    *) die "usage: packaging/upload-sourceforge [--upload]" ;;
-esac
+upload=no wait_for_frs=no
+while (( $# )); do
+    case ${1} in
+        --upload) upload=yes ;;
+        --wait) wait_for_frs=yes ;;
+        *) die "usage: packaging/upload-sourceforge [--upload] [--wait]" ;;
+    esac
+    shift
+done
+if [[ ${wait_for_frs} == yes && ${upload} != yes ]]; then
+    die "--wait needs --upload"
+fi
+
+# SourceForge's File Release System (SSH/SFTP/rsync) has had service-wide outages where its server
+# accepts the connection but closes it before the SSH banner. Check that first, so an outage is
+# named plainly instead of appearing as an authentication or transfer failure.
+sourceforge_ssh_ready() {
+    local banner
+    banner=$(timeout 20 ssh-keyscan -T 10 frs.sourceforge.net 2>/dev/null) || return 1
+    [[ ${banner} == *" ssh-"* ]]
+}
+say_sourceforge_down() {
+    say "SourceForge's File Release System (SSH) is not answering: frs.sourceforge.net closes the"
+    say "connection before its SSH banner (or cannot be reached). SourceForge has reported"
+    say "service-wide FRS outages; its web interface cannot replace multi-gigabyte uploads."
+    say "Check your network, then retry or wait; status: https://fosstodon.org/@sourceforgestatus"
+}
 
 version=$(hub_version)
 [[ -n ${version} ]] || die "no VERSION in CMakeLists.txt"
@@ -265,6 +296,15 @@ lock_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 [[ -d ${lock_dir} && -w ${lock_dir} ]] || die "no writable runtime directory for the transfer lock: ${lock_dir}"
 exec 9>"${lock_dir}/asimaos-sourceforge.lock"
 flock -n 9 || die "another SourceForge transfer is already running"
+if [[ ${wait_for_frs} == yes ]]; then
+    until sourceforge_ssh_ready; do
+        say "SourceForge SSH is not answering yet; trying again in ${SF_RETRY_SECONDS} s"
+        sleep "${SF_RETRY_SECONDS}"
+    done
+elif ! sourceforge_ssh_ready; then
+    say_sourceforge_down
+    die "nothing was sent; try again later or add --wait to keep trying"
+fi
 
 # A Hub version names one set of bytes. If the permanent folder already exists, inspect it before
 # sending anything. A missing folder is the normal first upload; a connection error is not.
