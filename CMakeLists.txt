@@ -18,10 +18,10 @@ qt_standard_project_setup(REQUIRES 6.8 I18N_SOURCE_LANGUAGE en I18N_TRANSLATED_L
 set(QT_QML_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml)
 
 # Asima UI, the design system the Hub shares with the Asima OS apps (QML module "Asima.Ui"). This
-# repository carries a copy in ui/; where the Hub sits next to the OS (../asimaos-kde/apps/ui), that one is used.
+# repository carries a copy in ui/; where the Hub sits next to the OS (../asimaos-files/asimaos-kde/apps/ui), that one is used.
 set(ASIMAOS_UI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ui")
 if(NOT EXISTS "${ASIMAOS_UI_DIR}/CMakeLists.txt")
-    set(ASIMAOS_UI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../asimaos-kde/apps/ui")
+    set(ASIMAOS_UI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../asimaos-files/asimaos-kde/apps/ui")
 endif()
 add_subdirectory("${ASIMAOS_UI_DIR}" asimaos-ui)
 

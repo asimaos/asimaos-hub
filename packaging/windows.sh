@@ -17,8 +17,8 @@ if [[ ${1:-} != --inside ]]; then
     podman image exists "${IMAGE}" || podman build -t "${IMAGE}" -f packaging/windows.Containerfile packaging
     mounts=(-v "${PWD}:/work/asimaos-hub:Z")
     if [[ ! -f ui/CMakeLists.txt ]]; then
-        [[ -f ../asimaos-kde/apps/ui/CMakeLists.txt ]] || { echo "windows.sh: Asima UI not found (ui/ or ../asimaos-kde/apps/ui)" >&2; exit 1; }
-        mounts+=(-v "$(readlink -f ../asimaos-kde/apps/ui):/work/asimaos-kde/apps/ui:ro,z")
+        [[ -f ../asimaos-files/asimaos-kde/apps/ui/CMakeLists.txt ]] || { echo "windows.sh: Asima UI not found (ui/ or ../asimaos-files/asimaos-kde/apps/ui)" >&2; exit 1; }
+        mounts+=(-v "$(readlink -f ../asimaos-files/asimaos-kde/apps/ui):/work/asimaos-kde/apps/ui:ro,z")
     fi
     # One compile job per 1.5 GB of free memory, at most one per core (as build.sh); ASIMAOS_JOBS=N overrides it.
     free_kb=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)

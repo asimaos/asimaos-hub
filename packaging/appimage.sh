@@ -17,8 +17,8 @@ if [[ ${1:-} != --inside ]]; then
     podman image exists "${IMAGE}" || podman build -t "${IMAGE}" -f packaging/appimage.Containerfile packaging
     mounts=(-v "${PWD}:/work/asimaos-hub:Z")
     if [[ ! -f ui/CMakeLists.txt ]]; then
-        [[ -f ../asimaos-kde/apps/ui/CMakeLists.txt ]] || { echo "appimage.sh: Asima UI not found (ui/ or ../asimaos-kde/apps/ui)" >&2; exit 1; }
-        mounts+=(-v "$(readlink -f ../asimaos-kde/apps/ui):/work/asimaos-kde/apps/ui:ro,z")
+        [[ -f ../asimaos-files/asimaos-kde/apps/ui/CMakeLists.txt ]] || { echo "appimage.sh: Asima UI not found (ui/ or ../asimaos-files/asimaos-kde/apps/ui)" >&2; exit 1; }
+        mounts+=(-v "$(readlink -f ../asimaos-files/asimaos-kde/apps/ui):/work/asimaos-kde/apps/ui:ro,z")
     fi
     source_id=$(hub_source_identity)
     exec podman run --rm -e ASIMAOS_HUB_SOURCE_ID="${source_id}" "${mounts[@]}" \

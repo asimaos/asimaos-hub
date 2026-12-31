@@ -18,7 +18,7 @@ hub_ui_root() {
     if [[ -f ${HUB_ROOT}/ui/CMakeLists.txt ]]; then
         printf '%s\n' "${HUB_ROOT}/ui"
     else
-        printf '%s\n' "${HUB_ROOT}/../asimaos-kde/apps/ui"
+        printf '%s\n' "${HUB_ROOT}/../asimaos-files/asimaos-kde/apps/ui"
     fi
 }
 

@@ -15,8 +15,8 @@ podman image exists "${IMAGE}" || podman build -t "${IMAGE}" -f Containerfile .
 # Asima UI: this repository's ui/, or the OS's apps/ui next to it (../asimaos, where it is developed).
 mounts=(-v "${PWD}:/work/asimaos-hub:Z")
 if [[ ! -f ui/CMakeLists.txt ]]; then
-    [[ -f ../asimaos-kde/apps/ui/CMakeLists.txt ]] || { echo "build.sh: Asima UI not found (ui/ or ../asimaos-kde/apps/ui)" >&2; exit 1; }
-    mounts+=(-v "$(readlink -f ../asimaos-kde/apps/ui):/work/asimaos-kde/apps/ui:ro,z")
+    [[ -f ../asimaos-files/asimaos-kde/apps/ui/CMakeLists.txt ]] || { echo "build.sh: Asima UI not found (ui/ or ../asimaos-files/asimaos-kde/apps/ui)" >&2; exit 1; }
+    mounts+=(-v "$(readlink -f ../asimaos-files/asimaos-kde/apps/ui):/work/asimaos-kde/apps/ui:ro,z")
 fi
 
 # One compile job per 1.5 GB of free memory, at most one per core. ASIMAOS_JOBS=N overrides it.
