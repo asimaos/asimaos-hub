@@ -35,7 +35,9 @@ Hub" in Asima Setup uses its built-in App Center engine, whose sources can chang
    a pre-release), so that `releases/latest/download/AsimaHub-x86_64.AppImage`,
    `…/AsimaHub-Setup-x86_64.exe` and `…/AsimaHub-windows-x86_64.zip` point at them.
 4. `packaging/upload-sourceforge --upload` puts the same files, with a `SHA256SUMS` file, on
-   SourceForge too, in Files → `applications/asimaoshub/<version>/`. Add `--wait` to keep checking
+   SourceForge too, in the flat Files → `applications/asimaoshub/` folder, replacing the fixed
+   names from the previous release (the Internet Archive and SourceForge keep the old release's
+   history and the older version folders stay as they are). Add `--wait` to keep checking
    (every `SF_RETRY_SECONDS`, default 300) while SourceForge's File Release System is unavailable,
    then upload when it returns; nothing is sent while the SSH endpoint closes before its banner.
    It also sends the product's root `README.md` as `applications/asimaoshub/README.md`. Without

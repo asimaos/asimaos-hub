@@ -12,7 +12,7 @@
     <p>Asima Hub brings you to Asima OS and keeps it up to date, and it does the same on every
     computer, Asima OS or not.</p>
     <ul>
-      <li>Download: choose Asima OS (KDE Plasma) or Asima OS Cosmic (COSMIC, the same kernel and base as Main),
+      <li>Download: choose Asima OS (KDE Plasma) or Asima OS Cosmic (COSMIC, the same kernel and base as Asima OS (KDE)),
       see what it will do on your PC, and download the ISO, checked against a signed list.</li>
       <li>USB stick: write the ISO to a USB stick, then read it back and compare it, so a stick is
       called ready only when it holds exactly the ISO. An ISO you downloaded elsewhere is written

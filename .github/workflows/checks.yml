@@ -1,5 +1,5 @@
 # Asima Hub: it builds and its end-to-end tests pass, in an Arch Linux container with Qt 6 and
-# OpenSSL (the Flatpak itself is built by hand for a release).
+# OpenSSL.
 name: Checks
 on:
   push:

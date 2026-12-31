@@ -16,7 +16,7 @@ Asima OS apps. It ships as an AppImage for Linux and as a Windows installer and 
 
 | Page | Shows | Actions |
 | --- | --- | --- |
-| Download | The two editions, Asima OS (KDE Plasma, the newest kernel) and Asima OS Cosmic (COSMIC, the same kernel and base as Main), each with its newest version; "What you'll get on this PC"; the chosen edition's ISO | Download the ISO (resumes where it stopped, tries the file's mirrors), checked against the feed's SHA-256; then "Write it to a USB stick" |
+| Download | The two editions, Asima OS (KDE Plasma, the newest kernel) and Asima OS Cosmic (COSMIC, the same kernel and base as Asima OS (KDE)), each with its newest version; "What you'll get on this PC"; the chosen edition's ISO | Download the ISO (resumes where it stopped, tries the file's mirrors), checked against the feed's SHA-256; then "Write it to a USB stick" |
 | USB stick | The ISOs ready to write: the ones downloaded here, and one the person chose from the computer once its SHA-256 matches an ISO in the signed feed; the USB sticks plugged in | Write the ISO to a stick (below), and how to start a computer from it |
 | Updates | The chosen edition's newest release (test versions too when switched on); on Asima OS its own edition first, with the version installed now | Download the update file, checked against the feed's SHA-256. On a computer running that edition: "Open in Asima Updater" (the file opens through the desktop portal in Asima Updater, which checks its signature and edition and installs it). Elsewhere: "Show the file", with the steps to carry it to the other computer on a USB stick |
 | What's new | The news, and the notes of every version of the chosen edition, the installed one marked | Read more (a news item's link) |
@@ -38,7 +38,7 @@ online addresses can change).
 **Current source version:** `2027.01.02` (the same public number as Asima OS, D81; synced to the
 OS in the next release). The last published build is `1.12.2` on GitHub Releases with the AppImage,
 Windows installer and Windows portable archive, and the older Flatpak bundle; the SourceForge
-mirror is pending while SourceForge's File Release System is unavailable. New releases carry the
+mirror is still to be uploaded. New releases carry the
 AppImage, the Windows installer and the Windows portable zip only (D89).
 
 **"What you'll get on this PC" never refuses anyone.** It reads `/sys` and `/proc` as the
@@ -87,10 +87,10 @@ the feed's SHA-256, and Asima Updater checks an update's release signature again
 ```json
 { "format": 2,
   "releases": [ { "version": "2027.01.02", "productId": "asimaos", "channel": "stable", "date": "2026-12-27", "name": "2027.01.02", "notes": ["…"],
-                  "update": { "url": "https://downloads.sourceforge.net/project/asima-os/main/stable/latest/asimaos-x86_64.aosupd", "size": 3463950408, "sha256": "…",
-                              "mirrors": ["https://archive.org/download/asimaos-main-stable/asimaos-x86_64.aosupd"] },
-                  "iso":    { "url": "https://downloads.sourceforge.net/project/asima-os/main/stable/latest/asimaos-x86_64.iso", "size": 4621869056, "sha256": "…",
-                              "mirrors": ["https://archive.org/download/asimaos-main-stable/asimaos-x86_64.iso"] } } ],
+                  "update": { "url": "https://downloads.sourceforge.net/project/asima-os/os/latest/kde/asimaos-x86_64.aosupd", "size": 3463950408, "sha256": "…",
+                              "mirrors": ["https://archive.org/download/asimaos/os/latest/kde/asimaos-x86_64.aosupd"] },
+                  "iso":    { "url": "https://downloads.sourceforge.net/project/asima-os/os/latest/kde/asimaos-x86_64.iso", "size": 4621869056, "sha256": "…",
+                              "mirrors": ["https://archive.org/download/asimaos/os/latest/kde/asimaos-x86_64.iso"] } } ],
   "news":   [ { "date": "2026-12-20", "title": "…", "text": "…", "link": "https://…" } ] }
 ```
 

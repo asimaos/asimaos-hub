@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Puts Asima Hub's builds on SourceForge, next to Asima OS's releases (project asima-os,
-# https://sourceforge.net/projects/asima-os/): Files → applications/asimaoshub/VERSION/, with a
-# SHA256SUMS file. VERSION comes from CMakeLists.txt; the builds are the ones packaging/appimage.sh
-# and packaging/windows.sh made. Each build records its version and source
-# identity, so old files cannot be published under a new version. With rsync over SSH as the project's
-# SourceForge account
+# https://sourceforge.net/projects/asima-os/): the flat Files → applications/asimaoshub/ folder,
+# with a SHA256SUMS file. VERSION comes from CMakeLists.txt; the builds are the ones
+# packaging/appimage.sh and packaging/windows.sh made. Each build records its version and source
+# identity, so old files cannot be published under a new version. The fixed file names replace the
+# previous release's in the folder; the older version folders stay as they are. With rsync over
+# SSH as the project's SourceForge account
 # (SF_USER to use another): the dedicated key ~/.ssh/id_ed25519_sourceforge, or the path in
 # SF_KEY, whose public half is in SourceForge → Account → SSH settings. If the key is not there,
 # SSH asks for the account's password. Nothing secret is on the command line or in this repository.
@@ -271,7 +272,7 @@ if [[ ${external} == no ]]; then
 fi
 
 ROOT="${USER_NAME}@frs.sourceforge.net:/home/frs/project/${PROJECT}/"
-say "Asima Hub ${version} → ${ROOT}${FOLDER}/${version}/"
+say "Asima Hub ${version} → ${ROOT}${FOLDER}/"
 if [[ ${external} == no ]]; then
     say "source identity: ${source_id}"
 fi
@@ -281,7 +282,7 @@ for f in "${files[@]}"; do
 done
 say "download links once it is up:"
 for f in "${files[@]}"; do
-    echo "  https://downloads.sourceforge.net/project/${PROJECT}/${FOLDER// /%20}/${version}/$(basename "${f}")"
+    echo "  https://downloads.sourceforge.net/project/${PROJECT}/${FOLDER// /%20}/$(basename "${f}")"
 done
 if [[ ${upload} != yes ]]; then
     say "nothing was sent (add --upload to send it)"
@@ -305,17 +306,18 @@ elif ! sourceforge_ssh_ready; then
     die "nothing was sent; try again later or add --wait to keep trying"
 fi
 
-# A Hub version names one set of bytes. If the permanent folder already exists, inspect it before
-# sending anything. A missing folder is the normal first upload; a connection error is not.
+# The flat folder holds only the current release's files, SHA256SUMS and README.md. Inspect it
+# before sending anything: a missing folder is the normal first upload, and anything else in it
+# is refused rather than deleted.
 set +e
-remote_listing=$(rsync -a --list-only "${RSYNC_NETWORK[@]}" "${ROOT}${FOLDER}/${version}/" 2>&1)
+remote_listing=$(rsync -a --list-only "${RSYNC_NETWORK[@]}" "${ROOT}${FOLDER}/" 2>&1)
 remote_rc=$?
 set -e
 remote_names=()
 if (( remote_rc == 23 )) && [[ ${remote_listing} == *change_dir* ]]; then
     :
 elif (( remote_rc != 0 )); then
-    die "could not list the existing Hub ${version} folder: ${remote_listing}"
+    die "could not list the existing Hub folder: ${remote_listing}"
 else
     while IFS= read -r remote_name; do
         remote_name=${remote_name%/}
@@ -325,40 +327,35 @@ fi
 for remote_name in "${remote_names[@]}"; do
     [[ ${remote_name} == .rsync-partial ]] && continue
     expected_name=no
-    for local_path in "${files[@]}" SHA256SUMS; do
+    for local_path in "${files[@]}" SHA256SUMS README.md; do
         [[ ${remote_name} == "$(basename "${local_path}")" ]] && expected_name=yes
     done
-    [[ ${expected_name} == yes ]] || die "SourceForge's Hub ${version} folder contains an unexpected file: ${remote_name}"
+    [[ ${expected_name} == yes ]] || die "SourceForge's Hub folder contains an unexpected file: ${remote_name}"
 done
-if (( ${#remote_names[@]} > 0 )); then
-    existing_changes=$(rsync -avncL --checksum --out-format='%i %n' \
-        "${RSYNC_NETWORK[@]}" "${STAGE}/${FOLDER}/${version}/" "${ROOT}${FOLDER}/${version}/" \
-        | awk 'substr($0,1,1) ~ /^[<>ch.]$/ && substr($0,2,1) ~ /^[fdLST]$/ \
-               && substr($0,3,1) == "c" { print }')
-    if [[ -n ${existing_changes} ]]; then
-        die "SourceForge already has different bytes for Hub ${version}; use a new Hub version"
-    fi
-fi
 
-# The files go up as applications/asimaoshub/VERSION/… from a staging folder, sent from its top
-# part, so rsync makes every folder of the path on SourceForge when it doesn't exist yet, and the
-# spaces stay on this side. -L sends the files the links point to. --delay-updates keeps a complete
-# file under its name until its replacement is whole; --partial-dir keeps an interrupted transfer
-# out of the public folder.
+# The files go up as applications/asimaoshub/… from a staging folder, sent from its top part, so
+# rsync makes the folder on SourceForge when it doesn't exist yet, and the spaces stay on this
+# side. -L sends the files the links point to. --delay-updates keeps a complete file under its name
+# until its replacement is whole; --partial-dir keeps an interrupted transfer out of the public
+# folder; --delete-after removes the previous release's files once the new ones are all up.
 STAGE=$(mktemp -d)
 trap 'rm -rf "${STAGE}"' EXIT
-dest="${STAGE}/${FOLDER}/${version}"
-mkdir -p "${dest}"
+mkdir -p "${STAGE}/tree/applications/asimaoshub" "${STAGE}/files/${FOLDER}"
+dest="${STAGE}/files/${FOLDER}"
 for f in "${files[@]}"; do ln -s "$(readlink -f "${f}")" "${dest}/$(basename "${f}")"; done
 (cd "${dest}" && sha256sum -- "${files[@]##*/}" > SHA256SUMS)
+cp "${HUB_ROOT}/README.md" "${dest}/README.md"
 cat "${dest}/SHA256SUMS"
-rsync -avL --checksum --partial-dir=.rsync-partial --delay-updates --progress --protect-args \
-    --chmod=D755,F644 "${RSYNC_NETWORK[@]}" "${STAGE}/${FOLDER%%/*}" "${ROOT}"
-# Read the uploaded version folder back and compare the bytes. A successful transfer alone does
-# not prove that SourceForge exposed every complete artefact under its public name.
+rsync -a --checksum --chmod=D755 "${RSYNC_NETWORK[@]}" \
+    "${STAGE}/tree/applications/" "${ROOT}applications/"
+rsync -avL --checksum --partial-dir=.rsync-partial --delay-updates --progress --delete-after \
+    --protect-args --chmod=D755,F644 "${RSYNC_NETWORK[@]}" \
+    "${dest}/" "${ROOT}${FOLDER}/"
+# Read the uploaded folder back and compare the bytes. A successful transfer alone does not prove
+# that SourceForge exposed every complete artefact under its public name.
 remote_changes=$(rsync -avncL --checksum --delete --exclude=.rsync-partial \
-    --out-format='%i %n' "${RSYNC_NETWORK[@]}" "${STAGE}/${FOLDER}/${version}/" \
-    "${ROOT}${FOLDER}/${version}/" \
+    --out-format='%i %n' "${RSYNC_NETWORK[@]}" "${dest}/" \
+    "${ROOT}${FOLDER}/" \
     | awk 'substr($0,1,1) ~ /^[<>ch.]$/ && substr($0,2,1) ~ /^[fdLST]$/ { print } \
            /^\*deleting[[:space:]]/ { print }')
 if [[ -n ${remote_changes} ]]; then
@@ -366,9 +363,4 @@ if [[ -n ${remote_changes} ]]; then
     printf '%s\n' "${remote_changes}" >&2
     exit 1
 fi
-# The product README is separate from the build files, so a new Hub version does not need to change
-# it. It is still sent every time, so the folder always has the current explanation. The same
-# product README is published at SourceForge and by the release README tool for the Internet Archive.
-rsync -av --protect-args --chmod=F644 "${RSYNC_NETWORK[@]}" \
-    "${HUB_ROOT}/README.md" "${ROOT}${FOLDER}/README.md"
 say "done"
